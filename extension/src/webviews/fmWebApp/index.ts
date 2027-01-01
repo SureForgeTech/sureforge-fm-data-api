@@ -11,6 +11,7 @@ import {
 import { escapeHtml } from '../../utils/escapeHtml';
 import { buildWebviewCsp, createNonce } from '../common/csp';
 import { editableAppFields, editableRelatedGroups } from '../../services/fmWebAppModel';
+import { editorForm } from './pageIds';
 
 export interface AppEditorActions {
   initiallyUnsaved?: boolean;
@@ -167,6 +168,20 @@ export class FmWebAppPanel {
           });
         return;
       }
+      // Two pages with the same identifier are named here: the generic label-and-limit
+      // message that follows would point at labels and character limits, not at the pages.
+      const pageIds = new Set<string>();
+      const clash = ((request.definition as { pages?: Array<{ id: string }> }).pages ?? []).find(
+        (page) => {
+          if (pageIds.has(page.id)) return true;
+          pageIds.add(page.id);
+          return false;
+        }
+      );
+      if (clash)
+        throw new Error(
+          `Two pages of this form share the identifier “${clash.id}”. Each page needs its own identifier.`
+        );
       const checked = intakeDefinitionSchema.safeParse(request.definition);
       // The friendly prefix stays, but the schema's own message must not be swallowed: a
       // visibility rule conflict says so instead of pointing at labels and character limits.
@@ -280,9 +295,26 @@ export function renderAppEditor(
     vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'fmWebApp', 'ui', 'main.js')
   );
   const selected = new Set(definition.fields.map((field) => field.id));
-  const pages = definition.pages ?? [
-    { id: 'page-1', title: '', description: '', branch: undefined }
-  ];
+  // A form saved with two pages sharing an identifier is shown with every page on an
+  // identifier of its own, so that it still opens and still saves.
+  const editor = editorForm(definition);
+  const pages = editor.pages.length
+    ? editor.pages
+    : [{ id: 'page-1', title: '', description: '', branch: undefined }];
+  // A form that was saved with two pages sharing an identifier says so: the editor shows it
+  // with every page on an identifier of its own, and the author saves that.
+  const sharedNotice = editor.shared.length
+    ? `<p role="note">Pages of this form shared an identifier: ${editor.shared.map((id) => `“${escapeHtml(id)}”`).join(', ')}. Every page that has a field of its own is shown on an identifier of its own now, so the form can be saved again.</p>`
+    : '';
+  // A page that shared its identifier with another one and had no field of its own is shown
+  // as that other page, or left out when no field named the identifier at all. The author is
+  // told which pages went where, so nothing disappears without a word.
+  const foldedNotice = editor.folded.length
+    ? `<p role="note">A page that could not keep a field of its own is shown as the page it shared the identifier with: ${editor.folded.map((name) => `“${escapeHtml(name)}”`).join(', ')}. The form keeps the fields of both.</p>`
+    : '';
+  const leftOutNotice = editor.leftOut.length
+    ? `<p role="note">No field of this form named a page that shared its identifier with another one, so these pages are not shown: ${editor.leftOut.map((name) => `“${escapeHtml(name)}”`).join(', ')}. The form saves without them.</p>`
+    : '';
   const recordRule = (definition.views?.list ?? definition.views?.detail)?.filter[0];
   const accessOptions = (access: 'public' | 'staff' | 'customer' = 'public') =>
     `<option value="public"${access === 'public' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${access === 'staff' ? ' selected' : ''}>Signed-in staff only</option><option value="customer"${access === 'customer' ? ' selected' : ''}>Signed-in customers: their own records</option>`;
@@ -312,16 +344,16 @@ ${input('submit-label', 'Submit button text', definition.submitLabel, 80)}
 ${input('success-message', 'Success message', definition.successMessage, 1000)}
 </fieldset><fieldset><legend>Pages</legend>
 <p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field. Removing a page moves its fields to the page before (or to the one after, for the first page). A page can also jump ahead: choose one of its single-choice inputs and the value that sends the visitor to a later page instead of the next one - any other value walks on in order.</p>
-<div id="pages">${pages
+${sharedNotice}${foldedNotice}${leftOutNotice}<div id="pages">${pages
     .map((page, index) => {
       // The jump controls offer this page's single-choice inputs and the pages after it;
       // the saved rule is selected back into them so reopening a form shows its jump.
-      const singleChoice = definition.fields.filter(
+      const singleChoice = editor.definition.fields.filter(
         (field) =>
           field.pageId === page.id && field.kind === 'select' && field.display !== 'checkbox'
       );
       const controller = page.branch
-        ? definition.fields.find((field) => field.id === page.branch!.fieldId)
+        ? editor.definition.fields.find((field) => field.id === page.branch!.fieldId)
         : undefined;
       const later = pages.slice(index + 1);
       return `<div class="app-page" data-page-id="${escapeHtml(page.id)}">
@@ -402,7 +434,7 @@ ${related
 <label>Help text<textarea class="related-help" maxlength="1000">${escapeHtml(group.helpText)}</textarea></label>
 <label>Minimum rows<input class="related-min" type="number" min="0" max="10" value="${group.minRows}" required /></label>
 <label>Maximum rows<input class="related-max" type="number" min="1" max="20" value="${group.maxRows}" required /></label>
-<label>Page<select class="pageof">${pages.map((page) => `<option value="${escapeHtml(page.id)}"${group.pageId === page.id ? ' selected' : ''}>${escapeHtml(page.title || page.id)}</option>`).join('')}</select></label>
+<label>Page<select class="pageof">${pages.map((page) => `<option value="${escapeHtml(page.id)}"${editor.pageOfGroup.get(group.id) === page.id ? ' selected' : ''}>${escapeHtml(page.title || page.id)}</option>`).join('')}</select></label>
 ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="related-field" data-field="${fieldIndex}" ${(definition.related?.some((item) => item.id === group.id) ? definition.related.find((item) => item.id === group.id)?.fields.some((item) => item.fmFieldName === field.fmFieldName) : fieldIndex < 10) ? 'checked' : ''}/> ${escapeHtml(field.label)} <code>${escapeHtml(field.fmFieldName)}</code></label>`).join('')}
 </fieldset>`
   )
@@ -417,7 +449,7 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
       ) => `<fieldset class="app-field" data-field="${index}"><legend>${escapeHtml(field.label)}</legend>
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>
 <div class="field-grid"><div><label for="label-${index}">Label</label><input id="label-${index}" class="field-label" maxlength="200" required value="${escapeHtml(field.label)}"/></div>
-<div><label for="pageof-${index}">Page</label><select id="pageof-${index}" class="pageof">${pages.map((page, pageIndex) => `<option value="${escapeHtml(page.id)}"${(field.pageId ?? pages[0]!.id) === page.id ? ' selected' : ''}>${escapeHtml(page.title || `Page ${pageIndex + 1}`)}</option>`).join('')}</select></div>
+<div><label for="pageof-${index}">Page</label><select id="pageof-${index}" class="pageof">${pages.map((page, pageIndex) => `<option value="${escapeHtml(page.id)}"${(editor.pageOfField.get(field.id) ?? pages[0]!.id) === page.id ? ' selected' : ''}>${escapeHtml(page.title || `Page ${pageIndex + 1}`)}</option>`).join('')}</select></div>
 <div><label for="kind-${index}">Input type</label><select id="kind-${index}" class="kind">${['text', 'email', 'number', 'date', 'textarea', 'select', 'file', 'signature'].map((kind) => `<option value="${kind}" ${inputType(field) === kind ? 'selected' : ''}>${{ text: 'Text', email: 'Email', number: 'Number', date: 'Date', textarea: 'Long text', select: 'Choice', file: 'File upload', signature: 'Signature' }[kind]}</option>`).join('')}</select></div>
 <div${forKinds('file', inputType(field))}><label for="maxbytes-${index}">Largest file (bytes)</label><input id="maxbytes-${index}" class="max-bytes" type="number" min="1" max="10485760" value="${field.maxBytes ?? 2097152}" /></div>
 <div${forKinds('file', inputType(field))}><label for="accept-${index}">Allowed file types (comma separated)</label><input id="accept-${index}" class="accept" value="${escapeHtml((field.accept ?? []).join(', '))}" placeholder=".pdf, image/*" /></div>
@@ -535,6 +567,6 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <p>Month calendar on the staff area with one-day reschedule. Leave the end Date field empty for one-day events.</p></fieldset>
 <div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Publish…</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
-<script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>
+<script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition: editor.definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>
 <script nonce="${nonce}" src="${script}"></script></body></html>`;
 }

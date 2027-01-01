@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A new page gets an identifier of its own.** Adding a page to a form that already has one - after a page was removed, or after a saved form is opened again - gives the new page an identifier no other page uses, so the form still saves. A form that was saved with two pages sharing an identifier now opens and saves as well.
+- **A form that shared a page identifier still saves.** A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it: the page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.
 - **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
 - **Customer Portal template.** Pick it in **Choose a Template** to start with customer sign-in already set up. Customers send a request, then sign in to see only their own. Try it with sample data first.
 - **Changing a saved form's fields is safer.** Record pages, customer sign-in, rules and staff views stay with the same FileMaker field, even when fields are added or reordered. If one of them needs a field you left out, you see what will be turned off first.

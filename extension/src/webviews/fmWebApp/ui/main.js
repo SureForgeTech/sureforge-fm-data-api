@@ -6,7 +6,6 @@
   const pagesHost = document.getElementById('pages');
   let busy = false;
   let dirty = model.initiallyUnsaved === true;
-  let nextPageNumber = pagesHost.querySelectorAll('.app-page').length + 1;
   // Settings that apply to one input type live in [data-kinds] containers. A container for other
   // types is hidden and its controls are disabled, so a setting that does not apply cannot take
   // focus; its value stays for as long as the type is not switched away and back.
@@ -174,9 +173,20 @@
     });
     syncBranchSelects();
   }
+  // A page needs an identifier no other page of this form uses. The pages on screen keep
+  // the identifiers they were saved with, so the free one is found from those and not from
+  // how many pages there are: a form that lost a page, or that was saved with identifiers of
+  // another shape, still gets an identifier of its own.
+  function freePageId() {
+    const used = new Set(
+      Array.from(pagesHost.querySelectorAll('.app-page')).map((block) => block.dataset.pageId)
+    );
+    let number = 1;
+    while (used.has(`page-${number}`)) number += 1;
+    return `page-${number}`;
+  }
   function addPage() {
-    const id = `page-${nextPageNumber}`;
-    nextPageNumber += 1;
+    const id = freePageId();
     const block = document.createElement('div');
     block.className = 'app-page';
     block.dataset.pageId = id;
