@@ -40,7 +40,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- The README and the compatibility page now record what release 1.16.0 was tested against on a real FileMaker Server, with a link to the run record.
+- The README and the compatibility page now record what release 1.16.0 was tested against on a real FileMaker Server. The compatibility page links the run record.
 - Give a staff calendar test a fixed date, so the checks no longer depend on the month they run in.
 - Give the membership sign-up test a fixed date and pin the no-anchor staff calendar test to January 2027, so the checks no longer fail from 5 January 2027 UTC; every workspace's unit tests were run under five simulated dates.
 

@@ -4,17 +4,17 @@ This extension talks to FileMaker through the FileMaker Data API. A server is co
 
 ## Release 1.16.0 validation
 
-The released 1.16.0 package was tried against a real FileMaker Server with test data. The [run record](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/878#issuecomment-8122570977) on the release pull request, dated December 27, 2026, says what passed:
+Release 1.16.0 was tried against a real FileMaker Server with test data. The [run record](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/878#issuecomment-8122570977) on the release pull request, dated December 27, 2026, says what passed:
 
-- **27 of 27 client checks passed.** These are the checks `npm run real:check -w extension` runs: signing in, layouts, scripts, paged reads, finds, session renewal, and creating, editing and deleting a record.
-- **14 of 14 publishing steps passed.** They published a form to a Linux server in Docker, checked a page without saving, sent one record, left one answer out of the write, showed the record on the staff calendar, moved it by a day across a month end and back, refused an out-of-date or a signed-out move, wrote the account checklist, and published a second version.
-- The database held **39 records before and after** the run, and the leak scan was clean.
+- **27 of 27 client checks passed.** The record does not name the checks, and does not say which of them wrote to the server.
+- **14 of 14 publishing steps passed.** They published a form to a Linux server in Docker, checked a page without saving, sent one record, left one answer out, showed the record on the staff calendar, moved it by a day across a month end and back, refused an out-of-date or signed-out move, wrote the account checklist, and published a second version.
+- The record count was the same before and after the run (**39**), and the leak scan was clean.
 
-The package in that run is the published one: release commit `a3b7ec5`, SHA-256 `375dce3f4bed554184f41e0c46b6a8d525b371a94accc6d299d140319e778125`, the same hash as the [release asset](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.16.0).
+The same record names the published 1.16.0 package: SHA-256 `375dce3f4bed554184f41e0c46b6a8d525b371a94accc6d299d140319e778125` and release commit `a3b7ec5`, the same hash as the [release asset](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.16.0). It does not say which build was tested on that server.
 
 Not tested for 1.16.0: the new VS Code screens, and the calendar's look in a browser on that server. A live DigitalOcean account, a rented cloud server, and a public certificate were not tested either.
 
-Automated tests of the changes in 1.16.0 also ran on Windows and Linux with a mock FileMaker Data API; the tag's [CI run](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/52122418008) is recorded there. Its `publish` job is expected to end red, because the Marketplace upload is done by hand for this release. Earlier runs are listed under 1.15.1 and 1.15.0 below.
+Automated tests of the changes in 1.16.0 also ran on Windows and Linux with a mock FileMaker Data API; the tag's [CI run](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/52122418008) is recorded there. The record says that run was expected to end red when its `marketplace` step was rejected, and it did: the `publish` job failed and `build-test` passed. Earlier runs are listed under 1.15.1 and 1.15.0 below.
 
 ## Release 1.15.1 validation
 

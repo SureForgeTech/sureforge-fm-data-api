@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **The test record for 1.16.0 now says what was tested on a real FileMaker Server.** The published package was tried on a real server, recorded on December 27, 2026: 27 of 27 client checks and 14 of 14 publishing steps. The new VS Code screens were not tried there. The Compatibility page has the details and a link to the run record.
+- **The test record for 1.16.0 now says what was tested on a real FileMaker Server.** Release 1.16.0 was tried on a real server, recorded on December 27, 2026: 27 of 27 client checks and 14 of 14 publishing steps. The new VS Code screens were not tried there. The Compatibility page has the details and a link to the run record.
 - **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
 - **Customer Portal template.** Pick it in **Choose a Template** to start with customer sign-in already set up. Customers send a request, then sign in to see only their own. Try it with sample data first.
 - **Changing a saved form's fields is safer.** Record pages, customer sign-in, rules and staff views stay with the same FileMaker field, even when fields are added or reordered. If one of them needs a field you left out, you see what will be turned off first.
