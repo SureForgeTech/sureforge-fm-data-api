@@ -26,23 +26,31 @@ Staff record deletion in the hosted portal is **deny-by-default**, enforced in t
 route (`runtime-next/app/api/staff/[id]/route.ts`) before any adapter runs:
 
 1. **Default-off.** A deployment must explicitly opt in (`FMWEB_STAFF_DELETE_ENABLED=1`).
-   Without the opt-in, every delete request is refused with 403.
-2. **Contract gate.** Even with the opt-in, the route refuses unless the full delete contract
-   holds: the caller's account may change records in this view (`role: edit` and staff changes
-   allowed), the destination layout exists, a valid record id and the record's current version
-   (`modId`) are confirmed server-side, and — the deciding condition — an atomic
-   compare-and-delete capability exists upstream. The gate is implemented as
+   Without the opt-in, every delete request is refused with 403. The opt-in is host-wide: it
+   names no single view.
+2. **Contract gate.** Even with the opt-in, the route refuses unless the delete contract
+   holds. What the gate checks today: the host opted in, the caller's account may change
+   records in this view (`role: edit` and staff changes allowed), the destination layout
+   exists, the request carries a valid record id, and the request carries a `modId`. That
+   `modId` comes from the caller, and the gate only checks that it is a string, so the gate
+   does not establish the record's current version. The deciding condition — an atomic
+   compare-and-delete capability upstream — is recorded as unmet. The gate is implemented as
    `staffDeleteRefusal` in `runtime-next/lib/filemaker-deploy.ts`; it returns the reason the
    contract is unmet, or `undefined` only when every condition holds.
-3. **No capability shipped yet.** The atomic compare-and-delete precondition is recorded as
-   unmet in this revision, so the gate can never pass and no upstream delete function exists.
-   No delete control is rendered anywhere in the template. Bulk and public deletion stay out
-   of scope.
+3. **No staff delete ships yet.** The atomic compare-and-delete precondition is recorded as
+   unmet in this revision, so the gate can never pass and no staff delete reaches FileMaker.
+   The template does keep a preview-only delete path: the bridge client's `deleteRecord` and
+   the layout runtime's Delete button. A deployment cannot reach it — the layout runtime
+   page 404s in deploy mode and the bridge route refuses every route in deploy mode — and
+   the staff screens render no delete control. Bulk and public deletion stay out of scope.
 
 The delete contract for the future adapter is therefore: explicit per-view opt-in, a
 server-confirmed permission, destination and record version, and one atomic FileMaker-side
 compare-and-delete — validated by an authorized integrator on a disposable fixture before any
-wiring or exposure.
+wiring or exposure. The gate as it stands meets none of the first three: its opt-in is
+host-wide, its `modId` check confirms nothing against the server, and the compare-and-delete
+is unavailable. An adapter has to meet the whole contract itself; the gate must not be read
+as a partial implementation of it.
 
 ## Consequences
 
