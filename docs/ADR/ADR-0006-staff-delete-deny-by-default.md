@@ -58,8 +58,9 @@ as a partial implementation of it.
   refusal happens before any adapter call, and synthetic tests assert the adapters stay cold.
 - Later acceptance work (cancel, stale version, lost responses, repeated confirmation, related
   data impact) can build on the gate instead of retrofitting it.
-- Deployments generated from older templates answer a crafted delete request with 400 "Invalid
-  request" rather than the explicit 403; both refuse, so no behavior an operator relies on
-  changes.
+- Deployments generated from an older template are refreshed by runtime template 48 and
+  then answer a crafted delete request with the explicit 403 as well. A deployment whose
+  managed files were edited is not refreshed and keeps answering 400 "Invalid request"; both
+  refuse, so no behavior an operator relies on changes.
 - When the atomic capability is validated, enabling deletion is a small, reviewable change:
   meet the contract, record the validated operation, and only then expose a control.
