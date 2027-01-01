@@ -38,6 +38,18 @@ function createProfile(): ConnectionProfile {
   };
 }
 
+function createProxyProfile(): ConnectionProfile {
+  return {
+    id: 'profile-proxy',
+    name: 'Proxy',
+    authMode: 'proxy',
+    serverUrl: 'https://fm.example.com',
+    database: 'TestDB',
+    apiBasePath: '/fmi/data',
+    apiVersionPath: 'vLatest'
+  };
+}
+
 function sessionEnvelope(token: string) {
   return createAxiosResponse({
     data: { response: { token }, messages: [{ code: '0', message: 'OK' }] }
@@ -380,5 +392,280 @@ describe('FMClient — a disconnect wins over a renewal that is still running', 
     // The token of the renewal must not stay behind, and its server session must be closed.
     expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
     expect(deleted.some((url) => url.includes('live-token-1'))).toBe(true);
+  });
+});
+
+describe('FMClient — a disconnect closes the session the sign-in left open on the server', () => {
+  it('closes the session when the disconnect lands while the sign-in request is in flight', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const deleted: string[] = [];
+    const http = new FakeAxios();
+    const login = deferred<unknown>();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        return login.promise;
+      }
+      if (config.method === 'DELETE') {
+        deleted.push(String(config.url));
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      return Promise.resolve(createAxiosResponse({ data: {} }));
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    const signingIn = client.createSession(profile, { userInitiated: true });
+    await vi.waitFor(() => expect(http.request).toHaveBeenCalledTimes(1));
+
+    // The user runs "FileMaker: Disconnect" while the sign-in request is still in flight.
+    await client.deleteSession(profile);
+    login.resolve(sessionEnvelope('live-token'));
+
+    await expect(signingIn).rejects.toThrow(/Signed out while signing in/);
+    // The token is never stored, so nothing else would close the session it opened: the
+    // server would keep it open, and count it against the user's session limit.
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+    await vi.waitFor(() => expect(deleted.some((url) => url.includes('live-token'))).toBe(true));
+  });
+
+  it('closes the session when the disconnect lands while the token is read', async () => {
+    const profile = createProfile();
+    const storage = new GatedSecretStorage();
+    const secrets = new SecretStore(storage as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const deleted: string[] = [];
+    const http = new FakeAxios();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        return Promise.resolve(sessionEnvelope('live-token'));
+      }
+      if (config.method === 'DELETE') {
+        deleted.push(String(config.url));
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      return Promise.resolve(createAxiosResponse({ data: {} }));
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    // The sign-in holds the read of the stored token that happens between its epoch check
+    // and the write of its own token.
+    const gate = storage.holdNext('get', isSessionTokenKey);
+    const signingIn = client.createSession(profile, { userInitiated: true });
+    await gate.hit;
+
+    // The user runs "FileMaker: Disconnect" in that gap.
+    await client.deleteSession(profile);
+    gate.release();
+
+    await expect(signingIn).rejects.toThrow(/Signed out while signing in/);
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+    // The token was never stored, so the session it opened has to be closed here.
+    await vi.waitFor(() => expect(deleted.some((url) => url.includes('live-token'))).toBe(true));
+  });
+
+  it('closes the session when the disconnect lands while the renewal signs in again', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    await secrets.setSessionToken(profile.id, 'dead-token');
+    const deleted: string[] = [];
+    let postCalls = 0;
+    const http = new FakeAxios();
+    const login = deferred<unknown>();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        postCalls += 1;
+        return login.promise;
+      }
+      if (config.method === 'DELETE') {
+        deleted.push(String(config.url));
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      // The server rejects the stored token.
+      return Promise.reject(invalidToken401);
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    const request = client.listLayouts(profile);
+    await vi.waitFor(() => expect(postCalls).toBe(1));
+
+    // The user runs "FileMaker: Disconnect" while the renewal is signing in again.
+    await client.deleteSession(profile);
+    login.resolve(sessionEnvelope('live-token-1'));
+
+    await expect(request).rejects.toThrow(/Signed out while signing in/);
+    // The token of the renewal is never stored, so the session it opened has to be closed.
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+    await vi.waitFor(() => expect(deleted.some((url) => url.includes('live-token-1'))).toBe(true));
+  });
+
+  it('closes the proxy session when the disconnect lands while the proxy sign-in is in flight', async () => {
+    const profile = createProxyProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    const proxyLogin = deferred<string>();
+    const proxyClient = {
+      createSession: vi.fn(() => proxyLogin.promise),
+      deleteSession: vi.fn(async () => undefined)
+    };
+    const http = new FakeAxios();
+    http.request.mockImplementation(() => Promise.resolve(createAxiosResponse({ data: {} })));
+    const client = new FMClient(secrets, logger, 3000, http as never, proxyClient as never);
+
+    const signingIn = client.createSession(profile, { userInitiated: true });
+    await vi.waitFor(() => expect(proxyClient.createSession).toHaveBeenCalledTimes(1));
+
+    // The user runs "FileMaker: Disconnect" while the proxy sign-in is still in flight.
+    await client.deleteSession(profile);
+    proxyLogin.resolve('proxy-token');
+
+    await expect(signingIn).rejects.toThrow(/Signed out while signing in/);
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+    // The proxy session was never stored, so it has to be closed here.
+    await vi.waitFor(() => expect(proxyClient.deleteSession).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('FMClient — a shared renewal that failed is shared', () => {
+  it('renews once for the requests that waited for the sign-in that failed', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    await secrets.setSessionToken(profile.id, 'dead-token');
+
+    let clock = 1_000_000;
+    let postCalls = 0;
+    let getCalls = 0;
+    const proactiveLogin = deferred<unknown>();
+    const renewalLogin = deferred<unknown>();
+    const heldOne = deferred<unknown>();
+    const heldTwo = deferred<unknown>();
+
+    const http = new FakeAxios();
+    http.request.mockImplementation(({ method, headers }) => {
+      if (method === 'POST') {
+        postCalls += 1;
+        // The first sign-in is the renewal ahead of expiry, the second one is the renewal
+        // that replaces the token the server rejected.
+        return postCalls === 1 ? proactiveLogin.promise : renewalLogin.promise;
+      }
+      if (method === 'DELETE') {
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      const auth = String((headers as Record<string, string>)?.Authorization ?? '');
+      getCalls += 1;
+      if (getCalls === 1) {
+        // The two requests that took the token while it was still fresh. The server answers
+        // them only when the test says so.
+        return heldOne.promise;
+      }
+      if (getCalls === 2) {
+        return heldTwo.promise;
+      }
+      if (auth.includes('dead-token')) {
+        return Promise.reject(invalidToken401);
+      }
+      return Promise.resolve(recordEnvelope());
+    });
+
+    const client = new FMClient(
+      secrets,
+      logger,
+      3000,
+      http as never,
+      undefined,
+      undefined,
+      undefined,
+      { now: () => clock }
+    );
+    (
+      client as unknown as { sessionTracker: { markIssued: (id: string, at: number) => void } }
+    ).sessionTracker.markIssued(profile.id, clock);
+
+    // Two requests take the token while it is still fresh and stay in flight.
+    const slowOne = client.getRecord(profile, 'Contacts', '1');
+    const slowTwo = client.getRecord(profile, 'Contacts', '1');
+    await vi.waitFor(() => expect(getCalls).toBe(2));
+
+    // The token ages past the threshold of the renewal ahead of expiry.
+    clock += 15 * 60 * 1000;
+
+    // A third request starts that renewal and waits for it.
+    const proactive = client.getRecord(profile, 'Contacts', '1');
+    await vi.waitFor(() => expect(postCalls).toBe(1));
+
+    // The server rejects the token of the two slow requests while that sign-in is in flight.
+    heldOne.reject(invalidToken401);
+    heldTwo.reject(invalidToken401);
+    // Give both slow requests the turn to wait for the sign-in that is in flight.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // That sign-in fails: it falls back to the token the server has just rejected.
+    proactiveLogin.reject({ isAxiosError: true, code: 'ECONNRESET', message: 'socket hang up' });
+
+    // Both slow requests need a renewal for real now. One renewal serves both of them.
+    await vi.waitFor(() => expect(postCalls).toBeGreaterThanOrEqual(2));
+    renewalLogin.resolve(sessionEnvelope('live-token'));
+
+    await expect(slowOne).resolves.toMatchObject({ recordId: '1' });
+    await expect(slowTwo).resolves.toMatchObject({ recordId: '1' });
+    await expect(proactive).resolves.toMatchObject({ recordId: '1' });
+
+    // One sign-in for the renewal ahead of expiry, and one shared renewal for the three
+    // requests. Not one renewal per request: every sign-in opens a session on the server.
+    expect(postCalls).toBe(2);
+    expect(await secrets.getSessionToken(profile.id)).toBe('live-token');
+  });
+
+  it('gives the requests that wait for a failed renewal the same failure', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    await secrets.setSessionToken(profile.id, 'dead-token');
+
+    let postCalls = 0;
+    const renewalLogin = deferred<unknown>();
+    const http = new FakeAxios();
+    http.request.mockImplementation(({ method }) => {
+      if (method === 'POST') {
+        postCalls += 1;
+        return renewalLogin.promise;
+      }
+      if (method === 'DELETE') {
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      // The server rejects the stored token.
+      return Promise.reject(invalidToken401);
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    // Three requests run on the token the server rejects.
+    const requests = [
+      client.getRecord(profile, 'Contacts', '1'),
+      client.getRecord(profile, 'Contacts', '1'),
+      client.getRecord(profile, 'Contacts', '1')
+    ];
+    await vi.waitFor(() => expect(postCalls).toBe(1));
+
+    // The renewal fails.
+    renewalLogin.reject({ isAxiosError: true, code: 'ECONNRESET', message: 'socket hang up' });
+
+    const outcomes = await Promise.all(
+      requests.map((request) =>
+        request.then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error })
+        )
+      )
+    );
+
+    // All three requests fail, and they fail the same way: the renewal they shared failed.
+    expect(outcomes.every((outcome) => !outcome.ok)).toBe(true);
+    const messages = outcomes.map((outcome) =>
+      outcome.ok ? '' : String((outcome as { error: Error }).error?.message ?? '')
+    );
+    expect(new Set(messages).size).toBe(1);
+    // One sign-in for the three requests, not one for each of them.
+    expect(postCalls).toBe(1);
   });
 });

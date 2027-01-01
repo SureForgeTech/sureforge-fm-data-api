@@ -24,6 +24,8 @@
 - **Disconnecting always wins.** A sign-in that is between its check and the token it stores, or a session renewal that is still running, no longer signs the connection back in after you disconnect. The session on the server is closed too.
 - **Saved queries from before are repaired.** A saved query that still holds a limit or offset the Data API refuses is cleaned when the extension starts, so it no longer fails every run.
 - **A disconnect is not a failed sign-in.** The status bar no longer says "sign-in failed" after you disconnect while a sign-in was still running.
+- **A disconnect closes the session it stopped.** The sign-in that was still running when you disconnected had opened a session on the server. That session is closed now, so the server does not count it against your session limit.
+- **One renewal for the requests that share one.** When several requests wait for a sign-in that fails, they now share a single renewal between them, instead of each signing in again and leaving a session open on the server.
 
 ## 1.16.0
 

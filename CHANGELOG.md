@@ -45,6 +45,8 @@ PR title prefix matches the highest-tier label added:
 - Disconnecting also wins over a sign-in that is between its check and the token it stores, and over a session renewal that is still running: the connection stays disconnected, the token is not left behind and the session on the server is closed.
 - A saved query that was stored with a limit or offset the Data API refuses is repaired when the extension starts, so a query saved long ago no longer fails every run.
 - A disconnect no longer shows as a failed sign-in in the status bar.
+- A disconnect now closes the session that the sign-in it stopped had opened on the server, so the server does not keep a session open that the extension has already forgotten.
+- Requests that waited for a sign-in that failed now share one renewal between them, instead of each signing in again on the server.
 
 ### [INTERNAL]
 
