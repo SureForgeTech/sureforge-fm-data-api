@@ -95,8 +95,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!form) return reply({ error: 'Send the file as form data.' }, 415);
     const fieldId = form.get('field');
     // One file, never the first of several: a request that carries two file parts is refused
-    // rather than taking one of them and leaving the other in the air.
-    const files = [...form.values()].filter((value): value is File => typeof value !== 'string');
+    // rather than taking one of them and leaving the other in the air. Only the part named
+    // "file" is the upload, the way it always was: a file that arrives under another name is
+    // not the upload, and a request that carries one is refused too.
+    const files = form.getAll('file').filter((value): value is File => typeof value !== 'string');
     if (files.length !== 1) return reply({ error: 'Send one file.' }, 400);
     const file = files[0]!;
     const field = fields.find((candidate) => candidate.id === fieldId);
