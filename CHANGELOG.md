@@ -37,6 +37,7 @@ PR title prefix matches the highest-tier label added:
 - A mistyped staff sign-in code can be corrected on the screen: the code field, the address and the error stay, and a new code is one button away.
 - The mail that carries a staff sign-in code is stopped when its time limit passes: the connection to the relay is closed and the code is dropped, so a mail with a code that is no longer valid cannot go out.
 - On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
+- `[FIX]` A page added in the FM Web App form editor never takes the identifier of a page the form already uses. It gets an identifier of its own after a page was removed, after a saved form is opened again, and when a form uses identifiers of another shape.
 
 ### [INTERNAL]
 
