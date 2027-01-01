@@ -451,6 +451,39 @@ describe('what the review found in the page editor', () => {
     return saved as unknown as IntakeDefinition;
   };
 
+  // The form as it was saved: the last page holds the form's last field and nothing else,
+  // so a new page that takes that field leaves the page empty.
+  const lastPageAlone = (): IntakeDefinition => {
+    const app = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
+    saved.schemaVersion = INTAKE_SCHEMA_VERSION;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) => ({
+      ...field,
+      pageId: index < 3 ? 'page-1' : 'page-3'
+    }));
+    saved.pages = [
+      { id: 'page-1', title: 'About you', description: '' },
+      { id: 'page-3', title: 'Your details', description: '' }
+    ];
+    return saved as unknown as IntakeDefinition;
+  };
+
+  // The form as it was saved: every page holds one field, so no field can move without
+  // leaving a page empty.
+  const oneFieldPerPage = (): IntakeDefinition => {
+    const app = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
+    saved.schemaVersion = INTAKE_SCHEMA_VERSION;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>)
+      .filter((field) => field.id === 'name' || field.id === 'email')
+      .map((field, index) => ({ ...field, pageId: index === 0 ? 'page-1' : 'page-3' }));
+    saved.pages = [
+      { id: 'page-1', title: 'About you', description: '' },
+      { id: 'page-3', title: 'Your details', description: '' }
+    ];
+    return saved as unknown as IntakeDefinition;
+  };
+
   it('never moves a field past another page, and swaps within its own', async () => {
     // The fail-before case: the earlier pin never reached a boundary, so a move that interleaved
     // the pages - and the CSV columns - passed everything.
@@ -491,6 +524,50 @@ describe('what the review found in the page editor', () => {
       ['email', 'page-1'],
       ['session', 'page-2']
     ]);
+  });
+
+  it('keeps a field on every page when a page is added', async () => {
+    // The fail-before case: the new page took the form's last field, so the page that held
+    // only that field was left empty and the save was refused with a message that named no
+    // page.
+    const { webview, save } = fixture(lastPageAlone());
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-page-add]') as DomElement).click();
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0];
+    // Every page of the saved form has a field of its own.
+    for (const page of definition.pages ?? [])
+      expect(definition.fields.some((field) => field.pageId === page.id)).toBe(true);
+    // The questions keep their order, and the last one starts the new page.
+    expect(definition.fields.map((field) => field.id)).toEqual([
+      'name',
+      'email',
+      'session',
+      'notes'
+    ]);
+    expect(definition.fields.map((field) => field.pageId)).toEqual([
+      'page-1',
+      'page-1',
+      'page-3',
+      'page-2'
+    ]);
+    const checked = intakeDefinitionSchema.safeParse(definition);
+    expect(checked.error?.issues ?? []).toEqual([]);
+  });
+
+  it('adds no page when no field can move, and the form still saves', async () => {
+    // Every page holds one field, so a new page would leave one of them empty: no page is
+    // added, and the editor says why.
+    const { webview, save } = fixture(oneFieldPerPage());
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-page-add]') as DomElement).click();
+    expect(document.querySelectorAll('.app-page')).toHaveLength(2);
+    expect((document.getElementById('status') as DomElement).textContent).toContain(
+      'no field to move'
+    );
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
   });
 });
 
