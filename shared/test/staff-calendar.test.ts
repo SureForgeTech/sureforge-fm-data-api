@@ -153,13 +153,14 @@ describe('staff calendar month layout', () => {
     });
   });
 
-  it('treats events as their start day when no end field is configured and defaults the month to the earliest event', () => {
+  it('treats events as their start day when no end field is configured and shows the month of today without an anchor', () => {
     const startOnly = buildStaffCalendar(
       [
         { recordId: 'a', values: { Project: 'Single', Start: '2026-12-31' } },
         { recordId: 'b', values: { Project: 'Next', Start: '2027-01-01' } }
       ],
-      { labelField: 'Project', startField: 'Start' }
+      { labelField: 'Project', startField: 'Start' },
+      { today: '2026-12-15' }
     );
     expect(startOnly.month).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
     expect(startOnly.events).toEqual([

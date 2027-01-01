@@ -40,7 +40,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- Give a staff calendar test a fixed date, so the checks no longer depend on the month they run in.
 
 ### [SECURITY]
 
