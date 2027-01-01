@@ -72,6 +72,17 @@ const FIRST_SESSION_LIMIT_BACKOFF_MS = 30 * 1000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_SESSION_MAX_AGE_MS = 14 * 60 * 1000; // 14 minutes; FM Data API tokens expire at 15
 const DEFAULT_SESSION_REFRESH_LEAD_MS = 30 * 1000; // refresh 30s before nominal expiry
+/**
+ * The sign-in was stopped because the profile was disconnected while it was running. A sign-in
+ * that is stopped on purpose is not a failed sign-in: the health stays what the disconnect left.
+ */
+const SIGNED_OUT_DURING_SIGN_IN = 'Signed out while signing in.';
+const SIGNED_OUT_DURING_SIGN_IN_CODE = 'SIGNED_OUT_DURING_SIGN_IN';
+
+/** True for the error a sign-in raises when a disconnect stopped it. */
+function isSignedOutDuringSignIn(error: unknown): boolean {
+  return error instanceof FMClientError && error.code === SIGNED_OUT_DURING_SIGN_IN_CODE;
+}
 
 export class FMClient {
   private readonly httpClient: AxiosInstance;
@@ -258,15 +269,19 @@ export class FMClient {
             control?.timeoutMs
           );
           const normalizedToken = token ?? 'proxy-session';
-          if ((this.signInEpochs.get(profile.id) ?? 0) !== epoch) {
-            signedOutDuringSignIn = true;
-            throw new FMClientError('Signed out while signing in.', { kind: 'auth' });
-          }
+          this.assertSignInEpoch(profile, epoch);
           await this.secretStore.setSessionToken(
             profileSecretId(profile),
             normalizedToken,
             binding
           );
+          // The disconnect can land between the check above and the write. A token that was
+          // published after the disconnect is undone here: the stored token is deleted and the
+          // proxy session closed, so the profile stays disconnected.
+          if (!this.signInEpochMatches(profile, epoch)) {
+            await this.undoPublishedSession(profile, normalizedToken);
+            throw this.signedOutDuringSignInError();
+          }
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           return normalizedToken;
@@ -319,16 +334,14 @@ export class FMClient {
             );
           }
 
-          if ((this.signInEpochs.get(profile.id) ?? 0) !== epoch) {
-            // The profile was disconnected while this sign-in was running. Publishing the token
-            // now would undo that disconnect, so close the session on the server instead of
-            // leaving it open and the profile signed in again.
-            signedOutDuringSignIn = true;
-            void this.retireSession(profile, token);
-            throw new FMClientError('Signed out while signing in.', { kind: 'auth' });
-          }
+          // The profile was disconnected while this sign-in was running. Publishing the token
+          // now would undo that disconnect, so the sign-in is stopped instead.
+          this.assertSignInEpoch(profile, epoch);
 
-          await this.saveDirectSession(profile, token, binding);
+          // The token is saved under the epoch of this sign-in: a disconnect that lands while
+          // the token is being stored has to win as well, so the save checks the epoch before
+          // and after it writes.
+          await this.saveDirectSession(profile, token, binding, epoch);
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           this.authPauses.delete(profile.id);
@@ -337,6 +350,10 @@ export class FMClient {
 
           return token;
         } catch (error) {
+          if (isSignedOutDuringSignIn(error)) {
+            // The sign-in was stopped by a disconnect, not by a refusal: nothing to record.
+            signedOutDuringSignIn = true;
+          }
           const failure = toFMClientError(
             normalizeError(error, {
               fallbackMessage: 'Failed to create FileMaker session.',
@@ -697,6 +714,11 @@ export class FMClient {
       // Another request's sign-in was still running. Nothing is known about the connection.
       return undefined;
     }
+    if (error.code === SIGNED_OUT_DURING_SIGN_IN_CODE) {
+      // The user disconnected while the sign-in was running. The disconnect already cleared the
+      // health, and a sign-in that was stopped on purpose is not a failed sign-in.
+      return undefined;
+    }
     if (error.kind === 'certificate') {
       return { state: 'certificate', message: error.message, at };
     }
@@ -930,7 +952,8 @@ export class FMClient {
   private async saveDirectSession(
     profile: ConnectionProfile,
     token: string,
-    binding: string
+    binding: string,
+    epoch: number
   ): Promise<void> {
     const secretId = profileSecretId(profile);
     // Overlapping sign-ins must each retire the token they actually replace.
@@ -938,7 +961,17 @@ export class FMClient {
     const save = (async () => {
       await previousSave?.catch(() => {});
       const previousToken = await this.secretStore.getSessionToken(secretId).catch(() => undefined);
+      // A disconnect can land while this sign-in waits above. Check again right before the
+      // write, so that no token is published after the disconnect.
+      this.assertSignInEpoch(profile, epoch);
       await this.secretStore.setSessionToken(secretId, token, binding);
+      // The disconnect can also land between the check and the write. A token that was
+      // published after the disconnect is undone here: the stored token is deleted and the
+      // server session closed, so the profile stays disconnected.
+      if (!this.signInEpochMatches(profile, epoch)) {
+        await this.undoPublishedSession(profile, token);
+        throw this.signedOutDuringSignInError();
+      }
       if (previousToken && previousToken !== token) void this.retireSession(profile, previousToken);
     })();
     this.sessionSaves.set(secretId, save);
@@ -947,6 +980,39 @@ export class FMClient {
     } finally {
       if (this.sessionSaves.get(secretId) === save) this.sessionSaves.delete(secretId);
     }
+  }
+
+  /** True while the sign-in that started at `epoch` is still the current one for this profile. */
+  private signInEpochMatches(profile: ConnectionProfile, epoch: number): boolean {
+    return (this.signInEpochs.get(profile.id) ?? 0) === epoch;
+  }
+
+  /** Throws when the profile was disconnected after the sign-in that started at `epoch` began. */
+  private assertSignInEpoch(profile: ConnectionProfile, epoch: number): void {
+    if (!this.signInEpochMatches(profile, epoch)) {
+      throw this.signedOutDuringSignInError();
+    }
+  }
+
+  private signedOutDuringSignInError(): FMClientError {
+    return new FMClientError(SIGNED_OUT_DURING_SIGN_IN, {
+      kind: 'auth',
+      code: SIGNED_OUT_DURING_SIGN_IN_CODE
+    });
+  }
+
+  /**
+   * Undoes a session token that was published after the profile was disconnected: the stored
+   * token is deleted and the server session closed, so the profile stays disconnected.
+   */
+  private async undoPublishedSession(profile: ConnectionProfile, token: string): Promise<void> {
+    await this.secretStore.deleteSessionToken(profileSecretId(profile)).catch(() => undefined);
+    this.sessionTracker.clear(profile.id);
+    if (isProxyProfile(profile)) {
+      void this.proxyClient.deleteSession(profile).catch(() => undefined);
+      return;
+    }
+    void this.retireSession(profile, token);
   }
 
   private async retireSession(profile: ConnectionProfile, token: string): Promise<void> {
@@ -987,6 +1053,9 @@ export class FMClient {
     const binding = credentialBinding(profile);
     const secretId = profileSecretId(profile);
     this.secretStore.assertProfileBinding(secretId, binding);
+    // A disconnect that happens while this renewal runs has to win: the renewal must not leave
+    // a token behind, or the profile would be signed in again after the disconnect.
+    const epoch = this.signInEpochs.get(profile.id) ?? 0;
     let issuance;
     let current: string | undefined;
     // A read of the rejected token can also finish after its replacement has been saved.
@@ -1044,6 +1113,12 @@ export class FMClient {
       this.secretStore.assertProfileBinding(secretId, binding);
       this.sessionTracker.clear(profile.id);
       const token = await this.createSession(profile, { timeoutMs: control?.timeoutMs });
+      // The profile was disconnected while this renewal was running. The token it produced must
+      // not stay behind: it is deleted again and the server session closed.
+      if (!this.signInEpochMatches(profile, epoch)) {
+        await this.undoPublishedSession(profile, token);
+        throw this.signedOutDuringSignInError();
+      }
       if (presumedLive && token !== rejectedToken) void this.retireSession(profile, rejectedToken);
       return token;
     })().finally(() => {

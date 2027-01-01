@@ -19,6 +19,9 @@
 - **Disconnecting during a sign-in really disconnects.** A sign-in that was still running when you disconnect no longer signs the connection back in.
 - **An expired session is signed in again for real.** A request the server refused because the session had expired signs in again instead of trying the same refused session once more.
 - **Paging values the server refuses never reach it.** Saved queries and the local bridge drop or report a limit or offset below 1, which the FileMaker Data API refuses, instead of failing the run.
+- **Disconnecting always wins.** A sign-in that is between its check and the token it stores, or a session renewal that is still running, no longer signs the connection back in after you disconnect. The session on the server is closed too.
+- **Saved queries from before are repaired.** A saved query that still holds a limit or offset the Data API refuses is cleaned when the extension starts, so it no longer fails every run.
+- **A disconnect is not a failed sign-in.** The status bar no longer says "sign-in failed" after you disconnect while a sign-in was still running.
 
 ## 1.16.0
 

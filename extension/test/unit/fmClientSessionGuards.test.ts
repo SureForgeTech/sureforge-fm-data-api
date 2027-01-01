@@ -139,11 +139,21 @@ describe('FMClient — a 401 renewal does not reuse the rejected token', () => {
       return Promise.resolve(recordEnvelope());
     });
 
-    const client = new FMClient(secrets, logger, 3000, http as never, undefined, undefined, undefined, {
-      now: () => clock
-    });
-    (client as unknown as { sessionTracker: { markIssued: (id: string, at: number) => void } })
-      .sessionTracker.markIssued(profile.id, clock);
+    const client = new FMClient(
+      secrets,
+      logger,
+      3000,
+      http as never,
+      undefined,
+      undefined,
+      undefined,
+      {
+        now: () => clock
+      }
+    );
+    (
+      client as unknown as { sessionTracker: { markIssued: (id: string, at: number) => void } }
+    ).sessionTracker.markIssued(profile.id, clock);
 
     // Request A: the token is still fresh, the GET stays in flight on the server side.
     const slowRequest = client.getRecord(profile, 'Contacts', '1');
@@ -176,5 +186,199 @@ describe('FMClient — a 401 renewal does not reuse the rejected token', () => {
     expect(outcome.ok).toBe(true);
     expect(postCalls).toBe(2);
     expect(await secrets.getSessionToken(profile.id)).toBe('live-token');
+  });
+});
+
+/**
+ * A secret storage whose next read, write or delete can be held open, so a test can slip an
+ * action between two steps of the client.
+ */
+class GatedSecretStorage {
+  private readonly values = new Map<string, string>();
+  private gate:
+    | {
+        kind: 'get' | 'store' | 'delete';
+        predicate: (key: string) => boolean;
+        markHit: () => void;
+        wait: Promise<void>;
+      }
+    | undefined;
+
+  /** Holds the next matching call open until the returned release function is called. */
+  public holdNext(
+    kind: 'get' | 'store' | 'delete',
+    predicate: (key: string) => boolean
+  ): { hit: Promise<void>; release: () => void } {
+    let markHit!: () => void;
+    let release!: () => void;
+    const hit = new Promise<void>((resolve) => {
+      markHit = resolve;
+    });
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.gate = { kind, predicate, markHit, wait };
+
+    return { hit, release };
+  }
+
+  public async get(key: string): Promise<string | undefined> {
+    await this.pass('get', key);
+
+    return this.values.get(key);
+  }
+
+  public async store(key: string, value: string): Promise<void> {
+    await this.pass('store', key);
+    this.values.set(key, value);
+  }
+
+  public async delete(key: string): Promise<void> {
+    await this.pass('delete', key);
+    this.values.delete(key);
+  }
+
+  private async pass(kind: 'get' | 'store' | 'delete', key: string): Promise<void> {
+    const gate = this.gate;
+
+    if (!gate || gate.kind !== kind || !gate.predicate(key)) {
+      return;
+    }
+
+    // Only the next matching call is held open; later calls pass straight through.
+    this.gate = undefined;
+    gate.markHit();
+    await gate.wait;
+  }
+}
+
+const isSessionTokenKey = (key: string): boolean => key.includes('sessionToken');
+
+describe('FMClient — a disconnect wins over a sign-in that is still running', () => {
+  it('does not store the token when the disconnect lands while the token is read', async () => {
+    const profile = createProfile();
+    const storage = new GatedSecretStorage();
+    const secrets = new SecretStore(storage as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const http = new FakeAxios();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        return Promise.resolve(sessionEnvelope('live-token'));
+      }
+      return Promise.resolve(createAxiosResponse({ data: {} }));
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    // The sign-in holds the read of the stored token that happens between its epoch check
+    // and the write of its own token.
+    const gate = storage.holdNext('get', isSessionTokenKey);
+    const signingIn = client.createSession(profile, { userInitiated: true });
+    await gate.hit;
+
+    // The user runs "FileMaker: Disconnect" in that gap.
+    await client.deleteSession(profile);
+    gate.release();
+
+    await expect(signingIn).rejects.toThrow(/Signed out while signing in/);
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+  });
+
+  it('undoes the token when the disconnect lands while the token is written', async () => {
+    const profile = createProfile();
+    const storage = new GatedSecretStorage();
+    const secrets = new SecretStore(storage as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const deleted: string[] = [];
+    const http = new FakeAxios();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        return Promise.resolve(sessionEnvelope('live-token'));
+      }
+      if (config.method === 'DELETE') {
+        deleted.push(String(config.url));
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      return Promise.resolve(createAxiosResponse({ data: {} }));
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    // The sign-in holds the write of its token: the disconnect lands between the check and
+    // the write, so the token is published after the disconnect.
+    const gate = storage.holdNext('store', isSessionTokenKey);
+    const signingIn = client.createSession(profile, { userInitiated: true });
+    await gate.hit;
+
+    await client.deleteSession(profile);
+    gate.release();
+
+    await expect(signingIn).rejects.toThrow(/Signed out while signing in/);
+    // The token must not be left behind, and the session it opened must be closed.
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+    expect(deleted.some((url) => url.includes('live-token'))).toBe(true);
+  });
+
+  it('does not report a failed sign-in when the disconnect stopped the sign-in', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const http = new FakeAxios();
+    const login = deferred<unknown>();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        return login.promise;
+      }
+      return Promise.resolve(createAxiosResponse({ data: {} }));
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    const signingIn = client.createSession(profile, { userInitiated: true });
+    await vi.waitFor(() => expect(http.request).toHaveBeenCalledTimes(1));
+
+    await client.deleteSession(profile);
+    login.resolve(sessionEnvelope('live-token'));
+
+    await expect(signingIn).rejects.toThrow(/Signed out while signing in/);
+    // A sign-in that a disconnect stopped on purpose is not a failed sign-in: the status bar
+    // must not say "sign-in failed".
+    expect(client.getHealth(profile.id)).toBeUndefined();
+  });
+});
+
+describe('FMClient — a disconnect wins over a renewal that is still running', () => {
+  it('does not leave a token behind when the disconnect lands during a 401 renewal', async () => {
+    const profile = createProfile();
+    const storage = new GatedSecretStorage();
+    const secrets = new SecretStore(storage as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    await secrets.setSessionToken(profile.id, 'dead-token');
+
+    const deleted: string[] = [];
+    const http = new FakeAxios();
+    http.request.mockImplementation((config) => {
+      if (config.method === 'POST') {
+        return Promise.resolve(sessionEnvelope('live-token-1'));
+      }
+      if (config.method === 'DELETE') {
+        deleted.push(String(config.url));
+        return Promise.resolve(createAxiosResponse({ data: {} }));
+      }
+      // The server rejects the stored token.
+      return Promise.reject(invalidToken401);
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    // The renewal holds the delete of the rejected token.
+    const gate = storage.holdNext('delete', isSessionTokenKey);
+    const request = client.listLayouts(profile);
+    await gate.hit;
+
+    // The user runs "FileMaker: Disconnect" while the renewal is signing in again.
+    await client.deleteSession(profile);
+    gate.release();
+
+    await expect(request).rejects.toThrow(/Signed out while signing in/);
+    // The token of the renewal must not stay behind, and its server session must be closed.
+    expect(await secrets.getSessionToken(profile.id)).toBeUndefined();
+    expect(deleted.some((url) => url.includes('live-token-1'))).toBe(true);
   });
 });

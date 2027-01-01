@@ -269,6 +269,8 @@ export class SavedQueriesStore {
 
     await this.migrateState(this.workspaceState);
     await this.migrateState(this.globalState);
+    await this.repairStoredPaging(this.workspaceState);
+    await this.repairStoredPaging(this.globalState);
 
     this.initialized = true;
   }
@@ -295,6 +297,38 @@ export class SavedQueriesStore {
 
     if (legacy.length > 0) {
       await state.update(LEGACY_KEY, undefined);
+    }
+  }
+
+  /**
+   * Saved queries stored before these rules could hold a limit or offset the Data API refuses.
+   * Such a query fails every run with error 960, and re-saving or importing it is the only way
+   * it was repaired. The stored values are dropped here, so a query saved long ago runs with the
+   * server's own default.
+   */
+  private async repairStoredPaging(state: vscode.Memento): Promise<void> {
+    const stored = state.get<SavedQuery[]>(DATA_KEY, []);
+
+    if (!stored.length) {
+      return;
+    }
+
+    let changed = false;
+    const repaired = stored.map((query) => {
+      const limit = normalizePagingValue(query.limit);
+      const offset = normalizePagingValue(query.offset);
+
+      if (limit === query.limit && offset === query.offset) {
+        return query;
+      }
+
+      changed = true;
+
+      return { ...query, limit, offset };
+    });
+
+    if (changed) {
+      await state.update(DATA_KEY, repaired);
     }
   }
 
@@ -378,13 +412,23 @@ export class SavedQueriesStore {
  * FileMaker rejects a limit or offset below 1 (error 960), so a saved query that keeps such a
  * value fails every run with an error the user cannot act on. The value is dropped instead:
  * the query then runs with the server's own default.
+ *
+ * An imported query can hold the value as a string ("3"). That value reached the server before
+ * and still does, so it is read as the number it stands for instead of being dropped silently.
  */
-function normalizePagingValue(value: number | undefined): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
+function normalizePagingValue(value: unknown): number | undefined {
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+
+  if (!Number.isFinite(numeric)) {
     return undefined;
   }
 
-  const rounded = Math.floor(value);
+  const rounded = Math.floor(numeric);
 
   return rounded >= 1 ? rounded : undefined;
 }

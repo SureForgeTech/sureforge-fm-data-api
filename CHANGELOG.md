@@ -40,6 +40,9 @@ PR title prefix matches the highest-tier label added:
 - Disconnecting now really disconnects: a sign-in that was still running when the user disconnected no longer signs the profile back in.
 - A request whose session the server refused now signs in again for real, instead of trying the same refused session once more and failing with a bare error.
 - Saved queries and the local bridge no longer keep a limit or offset below 1, which the FileMaker Data API refuses. Such a value is dropped from a saved query and reported by the bridge instead of failing the run.
+- Disconnecting also wins over a sign-in that is between its check and the token it stores, and over a session renewal that is still running: the connection stays disconnected, the token is not left behind and the session on the server is closed.
+- A saved query that was stored with a limit or offset the Data API refuses is repaired when the extension starts, so a query saved long ago no longer fails every run.
+- A disconnect no longer shows as a failed sign-in in the status bar.
 
 ### [INTERNAL]
 

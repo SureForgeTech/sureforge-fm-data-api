@@ -10,11 +10,9 @@ import { InMemoryMemento } from './mocks';
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 function createStore(): SavedQueriesStore {
-  return new SavedQueriesStore(
-    new InMemoryMemento() as never,
-    new InMemoryMemento() as never,
-    { getScope: () => 'workspace' }
-  );
+  return new SavedQueriesStore(new InMemoryMemento() as never, new InMemoryMemento() as never, {
+    getScope: () => 'workspace'
+  });
 }
 
 describe('Saved queries store — paging values the Data API rejects', () => {
@@ -77,6 +75,58 @@ describe('Saved queries store — paging values the Data API rejects', () => {
     const [saved] = await store.listSavedQueries();
     expect(saved?.offset).toBe(5);
     expect(saved?.limit).toBe(10);
+  });
+});
+
+describe('Saved queries store — paging values that were already stored', () => {
+  it('repairs a stored query that holds paging values the Data API refuses', async () => {
+    const globalState = new InMemoryMemento();
+    const workspaceState = new InMemoryMemento();
+    await workspaceState.update('filemaker.savedQueries.schemaVersion', 1);
+    await workspaceState.update('filemaker.savedQueries.items', [
+      {
+        id: 'q-stored',
+        name: 'Stored paging',
+        profileId: 'profile-a',
+        layout: 'Contacts',
+        findJson: [{ Name: 'Ada' }],
+        offset: 0,
+        limit: -5,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]);
+
+    const store = new SavedQueriesStore(globalState as never, workspaceState as never, {
+      getScope: () => 'workspace'
+    });
+
+    const [saved] = await store.listSavedQueries();
+    // The query was stored before these rules and is run as it is: the paging values the
+    // Data API refuses must not be sent.
+    expect(saved?.offset).toBeUndefined();
+    expect(saved?.limit).toBeUndefined();
+  });
+
+  it('reads a stored limit that was saved as a string', async () => {
+    const store = createStore();
+
+    await store.importSavedQueries(
+      JSON.stringify([
+        {
+          id: 'q-string',
+          name: 'String paging',
+          profileId: 'profile-a',
+          layout: 'Contacts',
+          findJson: [{ Name: 'Ada' }],
+          limit: '3'
+        }
+      ])
+    );
+
+    const [saved] = await store.listSavedQueries();
+    // The string reached the server before as _limit=3; it must still do so.
+    expect(saved?.limit).toBe(3);
   });
 });
 
