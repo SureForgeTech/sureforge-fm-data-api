@@ -446,8 +446,11 @@ describe('AiMcpController', () => {
         const server = net.createServer();
         await new Promise<void>((resolve) => server.listen(live, resolve));
         await writeFile(text, 'not a socket');
+        // Pin every age the check reads: the past for the dead, named, text and live files, and
+        // right now for the young one, so the test does not lean on the file system's clock.
         const past = new Date(Date.now() - 120_000);
         for (const path of [dead, named, text, live]) await utimes(path, past, past);
+        await utimes(young, new Date(), new Date());
 
         try {
           const removed = await removeStaleSockets(directory, new Set([named]));
@@ -563,8 +566,11 @@ describe('AiMcpController', () => {
         const fresh = join(directory, 'ffffffffffff.sock');
         await leaveDeadSocket(leftover);
         await leaveDeadSocket(fresh);
+        // Pin both ends of the age window: the leftover is two minutes old, the fresh socket is
+        // exactly now, so the test does not lean on the file system's clock.
         const past = new Date(Date.now() - 120_000);
         await utimes(leftover, past, past);
+        await utimes(fresh, new Date(), new Date());
         try {
           await controller.start();
           const left = await readdir(directory);

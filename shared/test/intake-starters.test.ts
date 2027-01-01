@@ -202,12 +202,14 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(validateIntakePage(definition, first, 'about').valid).toBe(true);
     expect(validateIntakePage(definition, { name: 'Sample' }, 'about').valid).toBe(false);
     expect(validateIntakePage(definition, first, 'membership').valid).toBe(false);
+    // The start date answers a today-or-later rule, so the check runs against a fixed UTC day.
+    const joinDay = new Date('2027-01-04T00:00:00.000Z');
     const whole = { ...first, plan: 'Family', interests: 'Events\rVolunteering', start: '2027-01-04' };
-    const checked = validateIntakeSubmission(definition, whole);
+    const checked = validateIntakeSubmission(definition, whole, joinDay);
     expect(checked.valid).toBe(true);
     if (checked.valid) expect(checked.fieldData.Interests).toBe('Events\rVolunteering');
-    expect(validateIntakeSubmission(definition, { ...whole, interests: 'Events\rSailing' }).valid).toBe(false);
-    expect(validateIntakeSubmission(definition, { ...first, plan: 'Family', start: '2027-01-04' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { ...whole, interests: 'Events\rSailing' }, joinDay).valid).toBe(false);
+    expect(validateIntakeSubmission(definition, { ...first, plan: 'Family', start: '2027-01-04' }, joinDay).valid).toBe(true);
   });
   it('builds a suggestion box whose public pages never show who sent the idea', () => {
     const { definition } = suggestionBoxExample();

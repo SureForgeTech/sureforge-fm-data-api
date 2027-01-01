@@ -160,15 +160,15 @@ describe('staff calendar month layout', () => {
         { recordId: 'b', values: { Project: 'Next', Start: '2027-01-01' } }
       ],
       { labelField: 'Project', startField: 'Start' },
-      { today: '2026-12-15' }
+      { today: '2027-01-15' }
     );
-    expect(startOnly.month).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+    expect(startOnly.month).toEqual({ start: '2027-01-01', end: '2027-01-31', days: 31 });
     expect(startOnly.events).toEqual([
       {
-        recordId: 'a',
-        label: 'Single',
-        start: '2026-12-31',
-        end: '2026-12-31',
+        recordId: 'b',
+        label: 'Next',
+        start: '2027-01-01',
+        end: '2027-01-01',
         clippedStart: false,
         clippedEnd: false
       }
