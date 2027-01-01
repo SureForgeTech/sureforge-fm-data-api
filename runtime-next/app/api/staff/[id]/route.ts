@@ -399,16 +399,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         if (!read.complete) {
           return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
         }
-        return reply({
-          status: 'ok',
-          summary: summarizeStaffDashboard(read.rows, {
-            sumField: sum.fmFieldName,
-            groupField: group.fmFieldName,
-            ...(parsedFilter.equals !== undefined && filterField
-              ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
-              : {})
-          })
-        }, 200);
+        const summary = summarizeStaffDashboard(read.rows, {
+          sumField: sum.fmFieldName,
+          groupField: group.fmFieldName,
+          ...(parsedFilter.equals !== undefined && filterField
+            ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
+            : {})
+        });
+        // A sum that cannot be represented is no figure at all: the dashboard reports unavailable,
+        // the way the preview path does when the figures cannot be vouched for.
+        if (summary.total === null || summary.groups.some((group) => group.total === null)) {
+          return reply({ status: 'unavailable' }, 200);
+        }
+        return reply({ status: 'ok', summary }, 200);
       }
       const handoff = await staffDashboard(id, parsedFilter.equals);
       if (handoff.status === 'uncertain' || handoff.status === 'too-large') return reply({ status: 'unavailable' }, 200);

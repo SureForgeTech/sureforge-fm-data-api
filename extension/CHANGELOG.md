@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A sign-in code that was never stored is never handed out.** When an address asks for more codes than the hour allows, the portal now says to wait and sends no code, instead of giving a code that could never be used. The answer is the same for every address, so it still does not say whether an address is registered.
+- **A dashboard total that is too large to be a number is reported as unavailable.** A staff dashboard whose amounts do not add up to a number now says the dashboard is unavailable, the way the preview already did, instead of showing a total that arrives empty.
+- **An upload that carries two files is refused.** The portal no longer takes the first file and drops the second; it says that one file is expected.
+
 - **Adding a page never leaves a page without a field.** The new page starts with the form's last field, and a page that would be left empty takes the last field of the page before it, so the form still saves and the questions keep their order. A form whose every page holds one field gets no new page, and the editor says why.
 - **A new page gets an identifier of its own.** Adding a page to a form that already has one - after a page was removed, or after a saved form is opened again - gives the new page an identifier no other page uses, so the form still saves. A form that was saved with two pages sharing an identifier now opens and saves as well.
 - **A form that shared a page identifier still saves.** A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it: the page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.

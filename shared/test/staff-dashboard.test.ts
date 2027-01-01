@@ -161,6 +161,28 @@ describe('staff dashboard aggregation', () => {
     expect(blankAndLiteral.groups.find((group) => group.key === 'Unspecified')).toMatchObject({ count: 1, total: 4 });
   });
 
+  it('reports a sum that cannot be represented as unavailable instead of a figure that arrives as null', () => {
+    const huge: StaffDashboardRow[] = [
+      { recordId: '1', values: { Amount: '1e308', Status: 'Big' } },
+      { recordId: '2', values: { Amount: '1e308', Status: 'Big' } }
+    ];
+    const summary = summarizeStaffDashboard(huge, query);
+    expect(summary.matched).toBe(2);
+    expect(summary.total).toBeNull();
+    expect(summary.groups[0]!.total).toBeNull();
+
+    // A group can overflow while the whole sum stays a number: the group is unavailable too.
+    const mixed: StaffDashboardRow[] = [
+      { recordId: '1', values: { Amount: '1e308', Status: 'Big' } },
+      { recordId: '2', values: { Amount: '-1e308', Status: 'Small' } },
+      { recordId: '3', values: { Amount: '1e308', Status: 'Big' } }
+    ];
+    const mixedSummary = summarizeStaffDashboard(mixed, query);
+    expect(mixedSummary.total).toBe(1e308);
+    expect(mixedSummary.groups.find((group) => group.key === 'Big')!.total).toBeNull();
+    expect(mixedSummary.groups.find((group) => group.key === 'Small')!.total).toBe(-1e308);
+  });
+
   it('validates filter input bounds and refuses a filter when none is configured', () => {
     expect(parseStaffDashboardFilter(undefined, 40)).toEqual({ ok: true, equals: undefined });
     expect(parseStaffDashboardFilter('Active', 40)).toEqual({ ok: true, equals: 'Active' });

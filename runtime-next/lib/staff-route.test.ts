@@ -913,6 +913,22 @@ describe('the opted-in staff dashboard of one published layout', () => {
     expect(await failed.json()).toMatchObject({ status: 'unavailable' });
   });
 
+  it('says unavailable rather than sending a total that cannot be a number', async () => {
+    deployEnv();
+    vi.mocked(deployStaffDashboard).mockResolvedValueOnce({
+      status: 'ok',
+      complete: true,
+      rows: [
+        { recordId: '1', values: { Amount: '1e308', Status: 'Active' } },
+        { recordId: '2', values: { Amount: '1e308', Status: 'Active' } }
+      ],
+      foundCount: 2
+    });
+    const response = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'unavailable' });
+  });
+
   it('hands the preview bridge the dashboard request and its filter', async () => {
     const response = await POST(request({ action: 'dashboard', filter: 'Closed' }, dashCookie()), context('contacts'));
     expect(response.status).toBe(200);

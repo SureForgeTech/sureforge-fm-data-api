@@ -72,6 +72,22 @@ describe('the upload endpoint enforces the field bounds', () => {
     expect((await ok.json()).token).toMatch(/^[0-9a-f]{48}$/);
   });
 
+  it('refuses a request that carries two file parts instead of taking the first', async () => {
+    const body = new FormData();
+    body.append('field', 'cv');
+    body.append('file', new File([new Uint8Array(4)], 'cv.pdf', { type: 'application/pdf' }));
+    body.append('file', new File([new Uint8Array(4)], 'other.pdf', { type: 'application/pdf' }));
+    const url = 'http://127.0.0.1:3000/api/intake/event-registration/upload';
+    const request = new NextRequest(url, {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:3000', host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}` },
+      body
+    });
+    const response = await POST(request, context());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Send one file.' });
+  });
+
   it('refuses a body larger than the cap before holding it', async () => {
     // The fail-before case (the review's P1): the body was buffered without a bound, so a
     // request could make the public portal hold gigabytes.

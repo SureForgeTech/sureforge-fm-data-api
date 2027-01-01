@@ -68,7 +68,7 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
-it('returns the same deployed shape for known, unknown and hourly-limited addresses and only emails eligible addresses after the reply', async () => {
+it('returns the same deployed shape for known and unknown addresses and only emails eligible addresses after the reply', async () => {
   deploy();
   const issue = async (email: string) => {
     const response = await request({ action: 'request', email });
@@ -88,16 +88,17 @@ it('returns the same deployed shape for known, unknown and hourly-limited addres
   );
 
   for (let count = 0; count < 4; count += 1) await issue(email);
-  await issue('unknown@example.test');
-  const limited = await issue(' ALICE@EXAMPLE.TEST ');
+  const unknown = await issue('unknown@example.test');
   mocks.send.mockClear();
   await mocks.after.mock.calls[5]![0]();
   expect(mocks.send).not.toHaveBeenCalled();
-  mocks.source.mockClear();
-  await mocks.after.mock.calls[6]![0]();
-  expect(mocks.source).not.toHaveBeenCalled();
-  expect(mocks.send).not.toHaveBeenCalled();
-  expect((await request({ action: 'verify', challenge: limited.challenge, code: '0000000000' })).status).toBe(401);
+  // The address that has reached its hourly limit is told to wait, and nothing is scheduled for
+  // it: there is no code that could be handed out.
+  const limited = await request({ action: 'request', email: ' ALICE@EXAMPLE.TEST ' });
+  expect(limited.status).toBe(429);
+  expect(mocks.after).toHaveBeenCalledTimes(6);
+  expect(await limited.json()).toEqual({ error: 'Too many code requests. Try again shortly.' });
+  expect((await request({ action: 'verify', challenge: unknown.challenge, code: '0000000000' })).status).toBe(401);
 });
 
 it('treats another owner or an own record hidden by the saved rule as ineligible for mail', async () => {
@@ -134,7 +135,9 @@ it('holds the per-address delivery limit until an hour has elapsed', async () =>
   for (let count = 0; count < 5; count += 1) await issueAndRunDelivery();
   expect(mocks.send).toHaveBeenCalledTimes(5);
   clock.mockReturnValue(start + 59 * 60_000);
-  await issueAndRunDelivery();
+  // The address has reached its limit: the caller is told to wait and no code is handed out.
+  const limited = await request({ action: 'request', email });
+  expect(limited.status).toBe(429);
   expect(mocks.send).toHaveBeenCalledTimes(5);
   clock.mockReturnValue(start + 60 * 60_000);
   await issueAndRunDelivery();
@@ -353,4 +356,44 @@ it('reports an exhausted verify budget without exposing challenge state', async 
   }
   clock.mockReturnValue(start + 60_000);
   expect((await request({ action: 'verify', challenge, code })).status).toBe(200);
+});
+
+it('tells a caller to wait when an address has reached its limit, the same way for every address', async () => {
+  deploy();
+  const start = Date.UTC(2026, 0, 1);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  for (let count = 0; count < 5; count += 1) {
+    expect((await request({ action: 'request', email })).status).toBe(202);
+  }
+  const limited = await request({ action: 'request', email });
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get('Retry-After')).toBe('3600');
+  expect(await limited.json()).toEqual({ error: 'Too many code requests. Try again shortly.' });
+  expect(mocks.after).toHaveBeenCalledTimes(5);
+
+  // An address that holds no records answers the same way: the limit says nothing about whether
+  // the address is registered.
+  for (let count = 0; count < 5; count += 1) {
+    expect((await request({ action: 'request', email: 'unknown@example.test' })).status).toBe(202);
+  }
+  const unknown = await request({ action: 'request', email: 'unknown@example.test' });
+  expect(unknown.status).toBe(limited.status);
+  expect(unknown.headers.get('Retry-After')).toBe(limited.headers.get('Retry-After'));
+  expect(await unknown.json()).toEqual({ error: 'Too many code requests. Try again shortly.' });
+});
+
+it('never hands out a preview code that was not stored', async () => {
+  const start = Date.UTC(2026, 0, 1);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  for (let count = 0; count < 5; count += 1) {
+    const response = await request({ action: 'request', email });
+    expect(response.status).toBe(202);
+    expect((await response.json()).previewCode).toMatch(/^\d{10}$/);
+  }
+  const limited = await request({ action: 'request', email });
+  expect(limited.status).toBe(429);
+  const body = await limited.json();
+  expect(body.previewCode).toBeUndefined();
+  expect(body.challenge).toBeUndefined();
+  expect(mocks.after).not.toHaveBeenCalled();
 });
