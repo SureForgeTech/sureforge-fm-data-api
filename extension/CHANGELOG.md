@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A new page gets an identifier of its own.** Adding a page to a form that already has one - after a page was removed, or after a saved form is opened again - gives the new page an identifier no other page uses, so the form still saves. A form that was saved with two pages sharing an identifier now opens and saves as well.
+- **A form that shared a page identifier still saves.** A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it: the page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.
 - **The guidance for coding agents stays in step with Claris's ADK documentation.** The web portal guidance that **FileMaker: Add Web Portal Guidance for AI Agents** writes to `AGENTS.md` now separates the two ADK connections: schema, script and layout work runs through the headless `filemaker` CLI with a [Full Access] account, while script execution, SQL, Data API calls and Web Viewer deployments run through FileMaker Pro's Agent Access (port 19080, or the port in `FM_DEV_SERVER_PORT`). It also adds the error 303 schema-lock note, the FileMaker Cloud local-copy workflow and `adk doctor`.
 
 - **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
