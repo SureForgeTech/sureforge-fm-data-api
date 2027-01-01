@@ -361,7 +361,7 @@ it('reports an exhausted verify budget without exposing challenge state', async 
 it('tells a caller to wait when an address has reached its limit, the same way for every address', async () => {
   deploy();
   const start = Date.UTC(2026, 0, 1);
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  vi.spyOn(Date, 'now').mockReturnValue(start);
   for (let count = 0; count < 5; count += 1) {
     expect((await request({ action: 'request', email })).status).toBe(202);
   }
@@ -384,7 +384,7 @@ it('tells a caller to wait when an address has reached its limit, the same way f
 
 it('never hands out a preview code that was not stored', async () => {
   const start = Date.UTC(2026, 0, 1);
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  vi.spyOn(Date, 'now').mockReturnValue(start);
   for (let count = 0; count < 5; count += 1) {
     const response = await request({ action: 'request', email });
     expect(response.status).toBe(202);
