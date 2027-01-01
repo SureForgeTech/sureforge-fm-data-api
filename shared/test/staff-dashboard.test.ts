@@ -135,7 +135,7 @@ describe('staff dashboard aggregation', () => {
     expect(all.total).toBe(expectedSum);
     expect(all.missingAmounts).toBe(24);
     expect(all.groups.reduce((sum, group) => sum + group.count, 0)).toBe(401);
-    expect(all.groups.reduce((sum, group) => sum + group.total, 0)).toBe(expectedSum);
+    expect(all.groups.reduce((sum, group) => sum + (group.total ?? 0), 0)).toBe(expectedSum);
 
     const filtered = summarizeStaffDashboard(many, { ...query, filter: { field: 'Status', equals: 'Closed' } });
     expect(filtered.matched).toBe(133);
