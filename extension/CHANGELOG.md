@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Adding a page never leaves a page without a field.** The new page starts with the form's last field, and a page that would be left empty takes the last field of the page before it, so the form still saves and the questions keep their order. A form whose every page holds one field gets no new page, and the editor says why.
 - **A new page gets an identifier of its own.** Adding a page to a form that already has one - after a page was removed, or after a saved form is opened again - gives the new page an identifier no other page uses, so the form still saves. A form that was saved with two pages sharing an identifier now opens and saves as well.
 - **A form that shared a page identifier still saves.** A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it: the page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.
 - **The test record for 1.16.0 now says what was tested on a real FileMaker Server.** Release 1.16.0 was tried on a real server, recorded on December 27, 2026: 27 of 27 client checks and 14 of 14 publishing steps. The new VS Code screens were not tried there. The Compatibility page has the details and a link to the run record.

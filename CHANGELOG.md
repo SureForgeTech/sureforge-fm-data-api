@@ -39,6 +39,7 @@ PR title prefix matches the highest-tier label added:
 - On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
 - `[FIX]` A page added in the FM Web App form editor never takes the identifier of a page the form already uses. It gets an identifier of its own after a page was removed, after a saved form is opened again, and when a form uses identifiers of another shape.
 - `[FIX]` A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it. The page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.
+- `[FIX]` A page added in the FM Web App form editor never leaves a page without a field. The new page starts with the form's last field, and a page that would be left empty takes the last field of the page before it, so the questions keep their order and the form still saves. A form whose every page holds one field gets no new page, and the editor says why.
 
 ### [INTERNAL]
 

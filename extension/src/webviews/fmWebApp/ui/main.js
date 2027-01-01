@@ -185,7 +185,75 @@
     while (used.has(`page-${number}`)) number += 1;
     return `page-${number}`;
   }
+  // The included field rows of the form, in the order the editor shows them.
+  function includedRows() {
+    return Array.from(document.querySelectorAll('.app-field')).filter(
+      (row) => row.querySelector('.include').checked
+    );
+  }
+  // The page a field row or a related row is on.
+  function pageOf(row) {
+    return row.querySelector('.pageof').value;
+  }
+  // The related groups the form includes on a page: a page with one of them keeps an
+  // input of its own, so the schema accepts it.
+  function relatedOn(pageId) {
+    return Array.from(document.querySelectorAll('.app-related')).filter(
+      (row) => row.querySelector('.include-related').checked && pageOf(row) === pageId
+    ).length;
+  }
+  // The inputs the jumps of the form name: a jump needs its input on the page the jump
+  // is on, so a field that steers one stays where it is.
+  function jumpInputs() {
+    const ids = new Set();
+    pagesHost.querySelectorAll('.app-page').forEach((block) => {
+      const id = block.querySelector('.branch-field').value;
+      if (id) ids.add(id);
+    });
+    return ids;
+  }
+  // The fields a new page takes, and the page each of them goes to. The new page starts
+  // with the form's last field, and every page keeps an input of its own: a page that
+  // would be left empty takes the last field of the page before it, so the order in
+  // which the visitor answers the questions stays the same. Nothing moves when the form
+  // has no field to spare: a page that cannot keep a field of its own is refused by the
+  // save, so no page is added that would leave the form unsaveable.
+  function planNewPage() {
+    const rows = includedRows();
+    if (!rows.length) return null;
+    const jumps = jumpInputs();
+    const blocks = Array.from(pagesHost.querySelectorAll('.app-page'));
+    const last = rows[rows.length - 1];
+    const moves = [{ row: last, page: null }];
+    const moved = (row) => moves.some((move) => move.row === row);
+    let index = blocks.findIndex((block) => block.dataset.pageId === pageOf(last));
+    if (index < 0) return null;
+    while (index >= 0) {
+      const pageId = blocks[index].dataset.pageId;
+      const kept = rows.filter((row) => pageOf(row) === pageId && !moved(row));
+      if (kept.length || relatedOn(pageId)) break;
+      // The page would be left empty: it takes the last field of the page before it.
+      if (index === 0) return null;
+      const previous = blocks[index - 1].dataset.pageId;
+      const candidate = rows
+        .filter((row) => pageOf(row) === previous && !moved(row))
+        .reverse()
+        .find((row) => !jumps.has(model.fields[Number(row.dataset.field)].id));
+      if (!candidate) return null;
+      moves.push({ row: candidate, page: pageId });
+      index -= 1;
+    }
+    return moves;
+  }
   function addPage() {
+    const moves = planNewPage();
+    if (!moves) {
+      status.textContent =
+        'A new page needs a field of its own, and every page keeps the field it has. This form has no field to move: choose another field for the form first.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
     const id = freePageId();
     const block = document.createElement('div');
     block.className = 'app-page';
@@ -200,13 +268,11 @@
       '<label>…go to<select class="branch-target"><option value="">(choose the later page)</option></select></label></div></div>';
     pagesHost.appendChild(block);
     syncPageSelects();
-    // Every page needs a field of its own, so a new page starts with the form's last
-    // included one - an unchecked field would leave the page empty and the save refused.
-    const rows = Array.from(document.querySelectorAll('.app-field')).filter(
-      (row) => row.querySelector('.include').checked
-    );
-    if (rows.length) rows[rows.length - 1].querySelector('.pageof').value = id;
-    // The field moved after the resync above: offer it on the new page's jump controls now.
+    // The fields moved after the resync above: the new page starts with the form's last
+    // field, and a page that would be left empty takes a field of the page before it.
+    moves.forEach((move) => {
+      move.row.querySelector('.pageof').value = move.page ?? id;
+    });
     syncBranchSelects();
     markDirty();
   }
