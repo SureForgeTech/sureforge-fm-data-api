@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A script run no longer keeps the record of another layout.** The Script Runner forgets the record ID when the panel moves to another layout or another connection, so a script that needs a record is never run against a record of a different table. Type the record ID again for the new layout.
+- **Generating snippets leaves a snippet file that holds a list alone.** A VS Code snippet file can be a list of snippets. The generated snippets cannot be added to a list, so the file is left as it is and the command says so, instead of writing a file that has lost the generated snippets and no longer parses as a snippet file.
 - **Staff records cannot be deleted from the portal.** The hosted staff route refuses record deletion by default, before any FileMaker call, and the staff screens show no delete control. The refusal holds even on a host that sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated. Part of #809.
 - **A portal published from an older template refuses staff record deletion too.** The runtime template moves to 48, so the changed files are refreshed in a portal that was published earlier and a staff delete is answered with 403 instead of 400. A file you edited is left alone and reported. Part of #809.
 

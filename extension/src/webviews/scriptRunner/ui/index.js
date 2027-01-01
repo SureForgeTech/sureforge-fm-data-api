@@ -9,7 +9,9 @@ const state = {
   scriptsByProfile: new Map(),
   scriptRunnerEnabled: true,
   includeAuthByDefault: false,
-  parameterBuilderEnabled: true
+  parameterBuilderEnabled: true,
+  // The connection and layout the record ID in the box belongs to.
+  recordContext: undefined
 };
 
 const PARAMETER_VALUE_TYPES = ['string', 'number', 'bool', 'json'];
@@ -86,8 +88,19 @@ window.addEventListener('message', (event) => {
 });
 
 profileSelect.addEventListener('change', () => {
+  // A record of one connection is not a record of another, so the ID goes with the old one.
+  forgetRecordId();
   requestLayouts(profileSelect.value);
   requestScripts(profileSelect.value);
+});
+
+layoutSelect.addEventListener('change', () => {
+  // A record of one layout is not a record of another, so the ID goes with the old one.
+  forgetRecordId();
+});
+
+recordIdInput.addEventListener('input', () => {
+  state.recordContext = recordIdInput.value.trim() ? contextKey() : undefined;
 });
 
 buildParameterButton.addEventListener('click', () => {
@@ -195,11 +208,17 @@ function applyInit(payload) {
     closeParameterBuilder();
   }
 
-  renderProfiles();
-
   if (state.defaults && typeof state.defaults.recordId === 'string') {
     recordIdInput.value = state.defaults.recordId;
+  } else {
+    // The panel is opened again: the record of the panel before it belongs to the layout it
+    // was typed for, and the new layout may name a different record by that ID.
+    recordIdInput.value = '';
   }
+  // The ID belongs to the context that is applied next, which the layout list settles.
+  state.recordContext = undefined;
+
+  renderProfiles();
 
   if (state.scriptRunnerEnabled) setStatus('Ready.');
   else
@@ -331,13 +350,38 @@ function renderLayouts(layouts, preferredLayout) {
   }
 
   if (preferredLayout && layouts.includes(preferredLayout)) {
-    layoutSelect.value = preferredLayout;
+    setLayout(preferredLayout);
     return;
   }
 
   if (!layouts.includes(layoutSelect.value)) {
-    layoutSelect.value = layouts[0];
+    setLayout(layouts[0]);
   }
+}
+
+/** The connection and layout a run is about. A record ID only means something inside one of them. */
+function contextKey() {
+  return `${profileSelect.value}\u0000${layoutSelect.value}`;
+}
+
+/**
+ * The layout the run is about, and the record ID that belongs to it. A record ID names one
+ * record of one layout on one connection, so an ID that was typed for another layout is
+ * dropped rather than pointing at a different record.
+ */
+function setLayout(layout) {
+  layoutSelect.value = layout;
+  const context = contextKey();
+  if (state.recordContext !== undefined && state.recordContext !== context) {
+    recordIdInput.value = '';
+  }
+  state.recordContext = recordIdInput.value.trim() ? context : undefined;
+}
+
+/** The record ID belongs to the layout and connection it was typed for, so it goes with them. */
+function forgetRecordId() {
+  recordIdInput.value = '';
+  state.recordContext = undefined;
 }
 
 /**

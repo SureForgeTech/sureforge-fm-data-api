@@ -36,6 +36,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- [FIX] The Script Runner no longer keeps a record ID when the panel moves to another layout or another connection, so a script that needs a record is not run against a record of a different table.
+- [FIX] Generating snippets leaves a snippet file that holds a list of snippets as it is, instead of writing a file that lost the generated snippets and no longer parses as a snippet file.
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 - A mistyped staff sign-in code can be corrected on the screen: the code field, the address and the error stay, and a new code is one button away.
 - The mail that carries a staff sign-in code is stopped when its time limit passes: the connection to the relay is closed and the code is dropped, so a mail with a code that is no longer valid cannot go out.
