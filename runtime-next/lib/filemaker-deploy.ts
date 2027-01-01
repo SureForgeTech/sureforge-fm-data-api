@@ -227,6 +227,59 @@ export async function deployIntakeFiles(config: DataApiConfig, layout: string, r
   return all;
 }
 
+/**
+ * The delete contract the staff route enforces before any adapter runs (SureForgeTech/
+ * sureforge-fm-data-api#809, docs/ADR/ADR-0006). `staffDeleteRefusal` returns the reason the
+ * contract is unmet, or undefined only when every condition holds: the host opted in, the
+ * caller's account may change records in this view, the destination layout exists, a valid
+ * record id and the record's current version travel with the request, and an atomic
+ * compare-and-delete exists upstream.
+ */
+export interface StaffDeleteContext {
+  role: 'edit' | 'view';
+  changesAllowed: boolean;
+  hasDestinationLayout: boolean;
+  recordId?: unknown;
+  modId?: unknown;
+}
+
+/**
+ * The host's explicit opt-in for staff record deletion. Default off: an unset or any other
+ * value leaves the capability disabled.
+ */
+export function staffDeleteFeatureEnabled(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return environment.FMWEB_STAFF_DELETE_ENABLED === '1';
+}
+
+// The deciding condition. The FileMaker Data API's Delete endpoint documents no modId
+// precondition, so a read followed by a REST Delete cannot compare and delete atomically: a
+// version the caller confirmed can be overtaken by an edit before the delete lands. Until an
+// authorized integrator validates an atomic compare-and-delete on a disposable fixture, the
+// capability is treated as unavailable whatever the host sets, and no upstream delete ships.
+const ATOMIC_DELETE_CONTRACT_MET = false;
+
+/**
+ * Why a staff delete must be refused, in the order the contract is checked. The route answers
+ * with the refusal before any adapter is called, so a denied delete never reaches FileMaker.
+ */
+export function staffDeleteRefusal(
+  context: StaffDeleteContext,
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  if (!staffDeleteFeatureEnabled(environment)) return 'Staff record deletion is not enabled on this deployment.';
+  if (context.role !== 'edit') return 'This account can read the records but not delete them.';
+  if (!context.changesAllowed) return 'These records can be read but not changed here.';
+  if (!context.hasDestinationLayout) return 'This form has no FileMaker layout to delete from.';
+  if (typeof context.recordId !== 'string' || !validRecordId(context.recordId)) {
+    return 'This record ID is invalid. Return to the list and open the record again.';
+  }
+  if (typeof context.modId !== 'string') return 'The record’s current version could not be confirmed.';
+  if (!ATOMIC_DELETE_CONTRACT_MET) {
+    return 'Staff record deletion is unavailable: the upstream delete cannot yet compare and delete atomically.';
+  }
+  return undefined;
+}
+
 export async function deployStaffEdit(
   config: DataApiConfig,
   layout: string,

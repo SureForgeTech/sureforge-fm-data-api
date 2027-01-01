@@ -18,6 +18,8 @@ PR title prefix matches the highest-tier label added:
 
 ## Unreleased
 
+- [SECURITY] The hosted staff portal refuses record deletion by default: the staff route answers every delete request with 403 before any FileMaker call, and no delete control is shown. The refusal holds even when the host sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated on a disposable fixture (Part of #809, ADR-0006).
+
 ### [BREAKING]
 
 - None.
