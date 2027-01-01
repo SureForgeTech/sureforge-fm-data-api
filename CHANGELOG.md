@@ -36,6 +36,9 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- A customer sign-in that has reached the hourly limit for its address is told to wait. It is no longer handed a code that was never stored and could never be used, and the answer is the same for every address, registered or not.
+- A staff dashboard whose sum is too large to be a number reports the dashboard as unavailable, the way the preview already did, instead of sending a total that arrives empty.
+- An upload that carries two files is refused instead of taking the first file and dropping the other. Only the file part named `file` is the upload, as before, so a file that arrives under another name is refused too.
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 - A mistyped staff sign-in code can be corrected on the screen: the code field, the address and the error stay, and a new code is one button away.
 - The mail that carries a staff sign-in code is stopped when its time limit passes: the connection to the relay is closed and the code is dropped, so a mail with a code that is no longer valid cannot go out.

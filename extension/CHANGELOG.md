@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A sign-in code that was never stored is never handed out.** When an address asks for more codes than the hour allows, the portal now says to wait and sends no code, instead of giving a code that could never be used. The answer is the same for every address, so it still does not say whether an address is registered.
+- **A dashboard total that is too large to be a number is reported as unavailable.** A staff dashboard whose amounts do not add up to a number now says the dashboard is unavailable, the way the preview already did, instead of showing a total that arrives empty.
+- **An upload that carries two files is refused.** The portal no longer takes the first file and drops the second; it says that one file is expected. Only the part named `file` is the upload, the way it always was, so a file that arrives under another name is refused too.
 - **Staff records cannot be deleted from the portal.** The hosted staff route refuses record deletion by default, before any FileMaker call, and the staff screens show no delete control. The refusal holds even on a host that sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated. Part of #809.
 - **A portal published from an older template refuses staff record deletion too.** The runtime template moves to 48, so the changed files are refreshed in a portal that was published earlier and a staff delete is answered with 403 instead of 400. A file you edited is left alone and reported. Part of #809.
 

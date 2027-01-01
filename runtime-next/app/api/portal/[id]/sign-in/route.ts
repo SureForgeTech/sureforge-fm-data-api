@@ -87,11 +87,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if ('retryAfter' in issued) return reply({ error: 'Too many code requests. Try again shortly.' }, 429,
     { 'Retry-After': String(issued.retryAfter) });
 
-  const { challenge, code, deliver } = issued;
+  const { challenge, code } = issued;
   if (deployed && url && from) {
     // Schedule every deployed response alike. Address-specific work stays off the response path.
     after(async () => {
-      if (!deliver) return;
       try {
         let visible = false;
         for (const kind of customerViews) {
