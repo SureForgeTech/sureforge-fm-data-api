@@ -90,6 +90,12 @@ export class FMClient {
     { promise: Promise<string>; timeoutMs: number; binding: string; secretId: string }
   >();
   private readonly sessionSaves = new Map<string, Promise<void>>();
+  /**
+   * Bumped every time a profile is disconnected. A sign-in that started before the bump must
+   * not publish its token afterwards: disconnecting has to win over a sign-in that is still
+   * running, or the profile comes back as connected with a session the user just closed.
+   */
+  private readonly signInEpochs = new Map<string, number>();
   private readonly health = new Map<string, SessionHealth>();
   private readonly invalidationListeners = new Set<(profileId: string) => void>();
   private readonly healthListeners = new Set<
@@ -229,6 +235,9 @@ export class FMClient {
     }
     const binding = credentialBinding(profile);
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
+    const epoch = this.signInEpochs.get(profile.id) ?? 0;
+    // A disconnect that happens while this sign-in is running must not be undone by it.
+    let signedOutDuringSignIn = false;
     return this.withHistory(
       {
         profileId: profile.id,
@@ -249,6 +258,10 @@ export class FMClient {
             control?.timeoutMs
           );
           const normalizedToken = token ?? 'proxy-session';
+          if ((this.signInEpochs.get(profile.id) ?? 0) !== epoch) {
+            signedOutDuringSignIn = true;
+            throw new FMClientError('Signed out while signing in.', { kind: 'auth' });
+          }
           await this.secretStore.setSessionToken(
             profileSecretId(profile),
             normalizedToken,
@@ -306,6 +319,15 @@ export class FMClient {
             );
           }
 
+          if ((this.signInEpochs.get(profile.id) ?? 0) !== epoch) {
+            // The profile was disconnected while this sign-in was running. Publishing the token
+            // now would undo that disconnect, so close the session on the server instead of
+            // leaving it open and the profile signed in again.
+            signedOutDuringSignIn = true;
+            void this.retireSession(profile, token);
+            throw new FMClientError('Signed out while signing in.', { kind: 'auth' });
+          }
+
           await this.saveDirectSession(profile, token, binding);
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
@@ -325,7 +347,7 @@ export class FMClient {
               timeoutOverride: hasOwnDeadline(control?.timeoutMs)
             })
           );
-          if (control?.proactive !== true) {
+          if (control?.proactive !== true && !signedOutDuringSignIn) {
             this.recordSignInFailure(profile, stamp, failure);
           }
           throw await this.refineCertificateError(profile, failure);
@@ -343,8 +365,14 @@ export class FMClient {
     profile: ConnectionProfile,
     control?: ClientRequestControl & { requireConfirmation?: boolean }
   ): Promise<void> {
+    // Disconnecting has to win over a sign-in that is still running: that sign-in must not
+    // publish a token afterwards, or the profile comes back as connected with a session the
+    // user just closed. The epoch tells the running sign-in that its result is stale.
+    this.signInEpochs.set(profile.id, (this.signInEpochs.get(profile.id) ?? 0) + 1);
+    this.inFlightRefresh.delete(profile.id);
     const token = await this.secretStore.getSessionToken(profileSecretId(profile));
     if (!token) {
+      this.sessionTracker.clear(profile.id);
       this.setHealth(profile.id, undefined);
       return;
     }
@@ -984,7 +1012,14 @@ export class FMClient {
           wanted,
           this.timeoutAdvice(control)
         );
-        return;
+        // The shared sign-in may have failed and fallen back to the token the server just
+        // rejected: a renewal ahead of expiry keeps using the current token when it fails.
+        // Returning that outcome would retry the request with the same dead token, so renew
+        // for real when the stored token is still the rejected one.
+        const shared = await this.secretStore.getSessionToken(secretId);
+        if (shared && shared !== rejectedToken) {
+          return;
+        }
       }
       // A sign-in with a shorter deadline is in flight. This renewal needs a longer one, so it
       // signs in for itself below rather than ending at a deadline the user never chose.

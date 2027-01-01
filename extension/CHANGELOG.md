@@ -16,6 +16,9 @@
 - **A slow mail relay cannot deliver a code that is no longer good.** When the mail takes longer than its own limit, the connection to the relay is closed and the code is dropped, so no mail with a dead code goes out.
 - **The counters of sign-in by code are bounded.** Each counter holds at most ten thousand addresses and forgets the old ones on its own, so a flood of addresses cannot grow the server without end. A counter that is still running is never forgotten to make room for another one, so a flood cannot push out the counter of the address it is attacking. The password sign-in keeps working while the counters are full.
 - On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
+- **Disconnecting during a sign-in really disconnects.** A sign-in that was still running when you disconnect no longer signs the connection back in.
+- **An expired session is signed in again for real.** A request the server refused because the session had expired signs in again instead of trying the same refused session once more.
+- **Paging values the server refuses never reach it.** Saved queries and the local bridge drop or report a limit or offset below 1, which the FileMaker Data API refuses, instead of failing the run.
 
 ## 1.16.0
 
