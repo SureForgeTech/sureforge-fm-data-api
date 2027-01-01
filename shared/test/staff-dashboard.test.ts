@@ -135,7 +135,7 @@ describe('staff dashboard aggregation', () => {
     expect(all.total).toBe(expectedSum);
     expect(all.missingAmounts).toBe(24);
     expect(all.groups.reduce((sum, group) => sum + group.count, 0)).toBe(401);
-    expect(all.groups.reduce((sum, group) => sum + group.total, 0)).toBe(expectedSum);
+    expect(all.groups.reduce((sum, group) => sum + (group.total ?? 0), 0)).toBe(expectedSum);
 
     const filtered = summarizeStaffDashboard(many, { ...query, filter: { field: 'Status', equals: 'Closed' } });
     expect(filtered.matched).toBe(133);
@@ -159,6 +159,28 @@ describe('staff dashboard aggregation', () => {
     expect(blankAndLiteral.groups).toHaveLength(2);
     expect(blankAndLiteral.groups.find((group) => group.key === null)).toMatchObject({ count: 2, total: 3 });
     expect(blankAndLiteral.groups.find((group) => group.key === 'Unspecified')).toMatchObject({ count: 1, total: 4 });
+  });
+
+  it('reports a sum that cannot be represented as unavailable instead of a figure that arrives as null', () => {
+    const huge: StaffDashboardRow[] = [
+      { recordId: '1', values: { Amount: '1e308', Status: 'Big' } },
+      { recordId: '2', values: { Amount: '1e308', Status: 'Big' } }
+    ];
+    const summary = summarizeStaffDashboard(huge, query);
+    expect(summary.matched).toBe(2);
+    expect(summary.total).toBeNull();
+    expect(summary.groups[0]!.total).toBeNull();
+
+    // A group can overflow while the whole sum stays a number: the group is unavailable too.
+    const mixed: StaffDashboardRow[] = [
+      { recordId: '1', values: { Amount: '1e308', Status: 'Big' } },
+      { recordId: '2', values: { Amount: '-1e308', Status: 'Small' } },
+      { recordId: '3', values: { Amount: '1e308', Status: 'Big' } }
+    ];
+    const mixedSummary = summarizeStaffDashboard(mixed, query);
+    expect(mixedSummary.total).toBe(1e308);
+    expect(mixedSummary.groups.find((group) => group.key === 'Big')!.total).toBeNull();
+    expect(mixedSummary.groups.find((group) => group.key === 'Small')!.total).toBe(-1e308);
   });
 
   it('validates filter input bounds and refuses a filter when none is configured', () => {

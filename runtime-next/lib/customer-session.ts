@@ -84,16 +84,20 @@ function addressLimit(map: Map<string, number[]>, address: string, maximum: numb
 const token = () => randomBytes(32).toString('hex');
 
 export function requestCustomerCode(formId: string, address: string, now = Date.now(), awaitDelivery = false):
-  { retryAfter: number } | { challenge: string; code: string; deliver: boolean } {
+  { retryAfter: number } | { challenge: string; code: string } {
   const retryAfter = admit(state.requests, 30, MINUTE_MS, now);
   if (retryAfter) return { retryAfter };
   sweep(state.challenges, now);
+  // A code that is not stored can never be redeemed. When the address has reached its limit the
+  // caller is told to wait, and the answer is the same for every address, whether it holds
+  // records or not: the limit says nothing about the address itself.
+  const addressRetryAfter = addressLimit(state.addressRequests, address, 5, 60 * MINUTE_MS, now);
+  if (addressRetryAfter) return { retryAfter: addressRetryAfter };
+  if (state.challenges.size >= MAX_CHALLENGES) return { retryAfter: CODE_LIFE_SECONDS };
   const challenge = token();
   const code = String(randomInt(10_000_000_000)).padStart(10, '0');
-  const deliver = !addressLimit(state.addressRequests, address, 5, 60 * MINUTE_MS, now)
-    && state.challenges.size < MAX_CHALLENGES;
-  if (deliver) state.challenges.set(challenge, { formId, address, code, wrong: 0, redeemable: !awaitDelivery, expiresAt: now + CODE_LIFE_SECONDS * 1000 });
-  return { challenge, code, deliver };
+  state.challenges.set(challenge, { formId, address, code, wrong: 0, redeemable: !awaitDelivery, expiresAt: now + CODE_LIFE_SECONDS * 1000 });
+  return { challenge, code };
 }
 
 /** A deployed code can be redeemed only after the relay accepts the email. */

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A sign-in code that was never stored is never handed out.** When an address asks for more codes than the hour allows, the portal now says to wait and sends no code, instead of giving a code that could never be used. The answer is the same for every address, so it still does not say whether an address is registered.
+- **A dashboard total that is too large to be a number is reported as unavailable.** A staff dashboard whose amounts do not add up to a number now says the dashboard is unavailable, the way the preview already did, instead of showing a total that arrives empty.
+- **An upload that carries two files is refused.** The portal no longer takes the first file and drops the second; it says that one file is expected. Only the part named `file` is the upload, the way it always was, so a file that arrives under another name is refused too.
 - **A script run no longer keeps the record of another layout.** The Script Runner forgets the record ID when the panel moves to another layout or another connection, so a script that needs a record is never run against a record of a different table. Type the record ID again for the new layout.
 - **Generating snippets leaves a snippet file that holds a list alone.** A VS Code snippet file can be a list of snippets. The generated snippets cannot be added to a list, so the file is left as it is and the command says so, instead of writing a file that has lost the generated snippets and no longer parses as a snippet file.
 - **Staff records cannot be deleted from the portal.** The hosted staff route refuses record deletion by default, before any FileMaker call, and the staff screens show no delete control. The refusal holds even on a host that sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated. Part of #809.

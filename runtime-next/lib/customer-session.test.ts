@@ -118,3 +118,18 @@ it('does not redeem a deployed code until the email has been accepted', () => {
   session.markCustomerCodeDelivered(result.challenge);
   expect(session.verifyCustomerCode('form-a', result.challenge, result.code, 1000)).toHaveProperty('token');
 });
+
+it('never issues a code that was not stored and asks the caller to wait instead', () => {
+  // Five codes an hour are allowed for one address. The sixth must not be a code that can never
+  // be redeemed: the caller is told to wait.
+  for (let count = 0; count < 5; count += 1) {
+    const issued = session.requestCustomerCode('form-a', address, 1000);
+    expect(issued).toHaveProperty('challenge');
+    expect(issued).toHaveProperty('code');
+  }
+  const limited = session.requestCustomerCode('form-a', address, 1000);
+  expect(limited).toEqual({ retryAfter: 3600 });
+  expect('code' in limited).toBe(false);
+  // Another address keeps its own limit: the wait says nothing about the first address.
+  expect(session.requestCustomerCode('form-a', 'bob@example.test', 1000)).toHaveProperty('challenge');
+});

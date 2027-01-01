@@ -22,14 +22,15 @@ export interface StaffDashboardGroup {
   key: string | null;
   label: string;
   count: number;
-  total: number;
+  /** null when the group's sum is too large to be a number: the figure is unavailable. */
+  total: number | null;
 }
 
 export interface StaffDashboardSummary {
   /** Records kept by the exact-match filter. */
   matched: number;
-  /** Sum of the finite numeric amounts among the matched records. */
-  total: number;
+  /** Sum of the finite numeric amounts among the matched records; null when the sum is too large. */
+  total: number | null;
   /** Matched records whose amount is blank: missing, never coerced to zero silently. */
   missingAmounts: number;
   /** Matched records whose amount is non-blank but not a finite decimal: surfaced, never coerced. */
@@ -70,10 +71,17 @@ export function summarizeStaffDashboard(
   const kept = query.filter
     ? rows.filter((row) => (row.values[query.filter!.field] ?? '') === query.filter!.equals)
     : rows;
-  const buckets = new Map<string | null, { label: string; count: number; total: number }>();
-  let total = 0;
+  const buckets = new Map<string | null, { label: string; count: number; total: number | null }>();
+  let total: number | null = 0;
   let missingAmounts = 0;
   let invalidAmounts = 0;
+  // A sum that grows past the largest number is not a figure: it stays unavailable rather than
+  // becoming a number that turns into null on the way out.
+  const add = (current: number | null, amount: number): number | null => {
+    if (current === null) return null;
+    const next = current + amount;
+    return Number.isFinite(next) ? next : null;
+  };
 
   for (const row of kept) {
     const rawAmount = row.values[query.sumField] ?? '';
@@ -83,7 +91,7 @@ export function summarizeStaffDashboard(
       missingAmounts += 1;
     } else if (DECIMAL.test(amountText) && Number.isFinite(Number(amountText))) {
       amount = Number(amountText);
-      total += amount;
+      total = add(total, amount);
     } else {
       invalidAmounts += 1;
     }
@@ -96,7 +104,7 @@ export function summarizeStaffDashboard(
       total: 0
     };
     bucket.count += 1;
-    if (amount !== undefined) bucket.total += amount;
+    if (amount !== undefined) bucket.total = add(bucket.total, amount);
     buckets.set(key, bucket);
   }
 

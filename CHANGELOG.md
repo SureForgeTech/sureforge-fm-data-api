@@ -36,6 +36,9 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- A customer sign-in that has reached the hourly limit for its address is told to wait. It is no longer handed a code that was never stored and could never be used, and the answer is the same for every address, registered or not.
+- A staff dashboard whose sum is too large to be a number reports the dashboard as unavailable, the way the preview already did, instead of sending a total that arrives empty.
+- An upload that carries two files is refused instead of taking the first file and dropping the other. Only the file part named `file` is the upload, as before, so a file that arrives under another name is refused too.
 - [FIX] The Script Runner no longer keeps a record ID when the panel moves to another layout or another connection, so a script that needs a record is not run against a record of a different table.
 - [FIX] Generating snippets leaves a snippet file that holds a list of snippets as it is, instead of writing a file that lost the generated snippets and no longer parses as a snippet file.
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
