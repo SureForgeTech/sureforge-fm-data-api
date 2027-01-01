@@ -2,6 +2,17 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.16.0 to 1.17.0
+
+Your connections, saved queries, forms and published portals carry over. If you are coming from an older version, also read the sections below.
+
+- **Prepare your portals again to get the changes.** Run **Prepare for publishing**, check the preview, then publish. This moves the portal to runtime template 47. Files you edited yourself are left alone. Until you do this, a published portal keeps working as it does now.
+- **Customer sign-in needs email on your host.** A record page that only signed-in customers can open, or a customer access rule, mails a one-time code to the visitor's address. On a ZIP deployment the mail settings in `DEPLOY.md` have to be filled in before customers can sign in.
+- **Staff sign-in by code is off until you turn it on.** Set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give every named account its own address in `FMWEB_STAFF_EMAILS`, and fill in the mail settings. The password sign-in keeps working exactly as before, and the portal refuses to run while two accounts share one address.
+- **The sign-in pages look different.** Customer and staff sign-in are now one clear card with full-size boxes, in your form's own colors and with your organization's name for customers. Nothing needs to be entered again.
+
+To go back, install 1.16.0 from the Marketplace's version list. Portals made with 1.17.0 stay online, but do not prepare them again with the older version.
+
 ## Upgrading from 1.15.1 to 1.16.0
 
 Your connections, saved queries, forms and published portals carry over. If you are coming from an older version, also read the sections below.
