@@ -374,8 +374,8 @@ export class FmBridgeServer {
           sort: Array.isArray(payload.sort)
             ? (payload.sort as Array<Record<string, unknown>>)
             : undefined,
-          limit: parseOptionalNumber(payload.limit),
-          offset: parseOptionalNumber(payload.offset)
+          limit: parseOptionalNumber(payload.limit, 'limit'),
+          offset: parseOptionalNumber(payload.offset, 'offset')
         };
 
         // Runtime Find All uses [] or [{}] at the local bridge, never an empty Data API find.
@@ -614,12 +614,19 @@ function readString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function parseOptionalNumber(value: unknown): number | undefined {
+function parseOptionalNumber(value: unknown, fieldName: string): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return undefined;
   }
 
-  return Math.max(0, Math.floor(value));
+  const rounded = Math.floor(value);
+  if (rounded < 1) {
+    // FileMaker rejects a limit or offset below 1 (error 960). Sending 0 would fail the
+    // request on the server, so the caller is told what was wrong with the request instead.
+    throw new FMClientError(`${fieldName} must be 1 or more.`, { status: 400 });
+  }
+
+  return rounded;
 }
 
 function asObject(value: unknown, fieldName: string): Record<string, unknown> {
