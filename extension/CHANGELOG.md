@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+- **Adding a page never leaves a page without a field.** The new page starts with the form's last field, and a page that would be left empty takes the last field of the page before it, so the form still saves and the questions keep their order. A form whose every page holds one field gets no new page, and the editor says why.
 - **A new page gets an identifier of its own.** Adding a page to a form that already has one - after a page was removed, or after a saved form is opened again - gives the new page an identifier no other page uses, so the form still saves. A form that was saved with two pages sharing an identifier now opens and saves as well.
 - **A form that shared a page identifier still saves.** A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it: the page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.
+- **The test record for 1.16.0 now says what was tested on a real FileMaker Server.** Release 1.16.0 was tried on a real server, recorded on December 27, 2026: 27 of 27 client checks and 14 of 14 publishing steps. The new VS Code screens were not tried there. The Compatibility page has the details and a link to the run record.
 - **The guidance for coding agents stays in step with Claris's ADK documentation.** The web portal guidance that **FileMaker: Add Web Portal Guidance for AI Agents** writes to `AGENTS.md` now separates the two ADK connections: schema, script and layout work runs through the headless `filemaker` CLI with a [Full Access] account, while script execution, SQL, Data API calls and Web Viewer deployments run through FileMaker Pro's Agent Access (port 19080, or the port in `FM_DEV_SERVER_PORT`). It also adds the error 303 schema-lock note, the FileMaker Cloud local-copy workflow and `adk doctor`.
 
 - **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
@@ -20,6 +22,14 @@
 - **A slow mail relay cannot deliver a code that is no longer good.** When the mail takes longer than its own limit, the connection to the relay is closed and the code is dropped, so no mail with a dead code goes out.
 - **The counters of sign-in by code are bounded.** Each counter holds at most ten thousand addresses and forgets the old ones on its own, so a flood of addresses cannot grow the server without end. A counter that is still running is never forgotten to make room for another one, so a flood cannot push out the counter of the address it is attacking. The password sign-in keeps working while the counters are full.
 - On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
+- **Disconnecting during a sign-in really disconnects.** A sign-in that was still running when you disconnect no longer signs the connection back in.
+- **An expired session is signed in again for real.** A request the server refused because the session had expired signs in again instead of trying the same refused session once more.
+- **Paging values the server refuses never reach it.** Saved queries and the local bridge drop or report a limit or offset below 1, which the FileMaker Data API refuses, instead of failing the run.
+- **Disconnecting always wins.** A sign-in that is between its check and the token it stores, or a session renewal that is still running, no longer signs the connection back in after you disconnect. The session on the server is closed too.
+- **Saved queries from before are repaired.** A saved query that still holds a limit or offset the Data API refuses is cleaned when the extension starts, so it no longer fails every run.
+- **A disconnect is not a failed sign-in.** The status bar no longer says "sign-in failed" after you disconnect while a sign-in was still running.
+- **A disconnect closes the session it stopped.** The sign-in that was still running when you disconnected had opened a session on the server. That session is closed now, so the server does not count it against your session limit.
+- **One renewal for the requests that share one.** When several requests wait for a sign-in that fails, they now share a single renewal between them, instead of each signing in again and leaving a session open on the server.
 
 ## 1.16.0
 

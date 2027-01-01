@@ -343,7 +343,7 @@ ${input('title', 'Form title', definition.title, 160)}
 ${input('submit-label', 'Submit button text', definition.submitLabel, 80)}
 ${input('success-message', 'Success message', definition.successMessage, 1000)}
 </fieldset><fieldset><legend>Pages</legend>
-<p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field. Removing a page moves its fields to the page before (or to the one after, for the first page). A page can also jump ahead: choose one of its single-choice inputs and the value that sends the visitor to a later page instead of the next one - any other value walks on in order.</p>
+<p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field, and every page keeps a field of its own: when the last field is the only field of its page, the page before it gives its last field to that page, so the questions stay in the same order. Removing a page moves its fields to the page before (or to the one after, for the first page). A page can also jump ahead: choose one of its single-choice inputs and the value that sends the visitor to a later page instead of the next one - any other value walks on in order.</p>
 ${sharedNotice}${foldedNotice}${leftOutNotice}<div id="pages">${pages
     .map((page, index) => {
       // The jump controls offer this page's single-choice inputs and the pages after it;

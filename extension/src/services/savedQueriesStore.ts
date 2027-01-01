@@ -241,8 +241,8 @@ export class SavedQueriesStore {
       layout: input.layout,
       findJson: input.findJson,
       sortJson: input.sortJson,
-      limit: input.limit,
-      offset: input.offset,
+      limit: normalizePagingValue(input.limit),
+      offset: normalizePagingValue(input.offset),
       createdAt: now,
       updatedAt: now
     };
@@ -269,6 +269,8 @@ export class SavedQueriesStore {
 
     await this.migrateState(this.workspaceState);
     await this.migrateState(this.globalState);
+    await this.repairStoredPaging(this.workspaceState);
+    await this.repairStoredPaging(this.globalState);
 
     this.initialized = true;
   }
@@ -298,6 +300,38 @@ export class SavedQueriesStore {
     }
   }
 
+  /**
+   * Saved queries stored before these rules could hold a limit or offset the Data API refuses.
+   * Such a query fails every run with error 960, and re-saving or importing it is the only way
+   * it was repaired. The stored values are dropped here, so a query saved long ago runs with the
+   * server's own default.
+   */
+  private async repairStoredPaging(state: vscode.Memento): Promise<void> {
+    const stored = state.get<SavedQuery[]>(DATA_KEY, []);
+
+    if (!stored.length) {
+      return;
+    }
+
+    let changed = false;
+    const repaired = stored.map((query) => {
+      const limit = normalizePagingValue(query.limit);
+      const offset = normalizePagingValue(query.offset);
+
+      if (limit === query.limit && offset === query.offset) {
+        return query;
+      }
+
+      changed = true;
+
+      return { ...query, limit, offset };
+    });
+
+    if (changed) {
+      await state.update(DATA_KEY, repaired);
+    }
+  }
+
   private fromLegacyQuery(query: LegacySavedQuery): SavedQuery | undefined {
     if (!query.profileId || !query.layout || !query.name) {
       return undefined;
@@ -318,8 +352,8 @@ export class SavedQueriesStore {
       layout: query.layout,
       findJson: findArray,
       sortJson: sortArray,
-      limit: query.limit,
-      offset: query.offset,
+      limit: normalizePagingValue(query.limit),
+      offset: normalizePagingValue(query.offset),
       createdAt: query.createdAt ?? now,
       updatedAt: query.updatedAt ?? query.createdAt ?? now,
       lastRunAt: query.lastRunAt
@@ -337,8 +371,8 @@ export class SavedQueriesStore {
       layout: query.layout,
       findJson: assertObjectArray(query.findJson, 'Find JSON'),
       sortJson: query.sortJson ? assertObjectArray(query.sortJson, 'Sort JSON') : undefined,
-      limit: query.limit,
-      offset: query.offset,
+      limit: normalizePagingValue(query.limit),
+      offset: normalizePagingValue(query.offset),
       createdAt: query.createdAt ?? now,
       updatedAt: query.updatedAt ?? now,
       lastRunAt: query.lastRunAt
@@ -372,6 +406,31 @@ export class SavedQueriesStore {
       'That JSON file does not contain saved queries. Choose an exported saved queries file or a JSON list of saved queries.'
     );
   }
+}
+
+/**
+ * FileMaker rejects a limit or offset below 1 (error 960), so a saved query that keeps such a
+ * value fails every run with an error the user cannot act on. The value is dropped instead:
+ * the query then runs with the server's own default.
+ *
+ * An imported query can hold the value as a string ("3"). That value reached the server before
+ * and still does, so it is read as the number it stands for instead of being dropped silently.
+ */
+function normalizePagingValue(value: unknown): number | undefined {
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+
+  if (!Number.isFinite(numeric)) {
+    return undefined;
+  }
+
+  const rounded = Math.floor(numeric);
+
+  return rounded >= 1 ? rounded : undefined;
 }
 
 function dedupeById(queries: SavedQuery[]): SavedQuery[] {
