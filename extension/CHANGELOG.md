@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The guidance for coding agents stays in step with Claris's ADK documentation.** The web portal guidance that **FileMaker: Add Web Portal Guidance for AI Agents** writes to `AGENTS.md` now separates the two ADK connections: schema, script and layout work runs through the headless `filemaker` CLI with a [Full Access] account, while script execution, SQL, Data API calls and Web Viewer deployments run through FileMaker Pro's Agent Access (port 19080, or the port in `FM_DEV_SERVER_PORT`). It also adds the error 303 schema-lock note, the FileMaker Cloud local-copy workflow and `adk doctor`.
+
 - **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
 - **Customer Portal template.** Pick it in **Choose a Template** to start with customer sign-in already set up. Customers send a request, then sign in to see only their own. Try it with sample data first.
 - **Changing a saved form's fields is safer.** Record pages, customer sign-in, rules and staff views stay with the same FileMaker field, even when fields are added or reordered. If one of them needs a field you left out, you see what will be turned off first.
