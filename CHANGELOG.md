@@ -59,6 +59,7 @@ PR title prefix matches the highest-tier label added:
 
 - The decision record for staff record deletion now says what the gate checks today: the opt-in is host-wide, and the record version in a delete request comes from the caller and is not confirmed against the server. It also says the template keeps a preview-only delete path that a deployment cannot reach (ADR-0006).
 - The README and the compatibility page now record what release 1.16.0 was tested against on a real FileMaker Server. The compatibility page links the run record.
+- The web portal guidance for AI agents now matches Claris's current ADK documentation: it separates the `filemaker` CLI's headless [Full Access] schema connection from FileMaker Pro's Agent Access data connection (port 19080 or `FM_DEV_SERVER_PORT`), and adds the error 303 schema-lock, FileMaker Cloud local-copy and `adk doctor` notes.
 - Give a staff calendar test a fixed date, so the checks no longer depend on the month they run in.
 - Give the membership sign-up test a fixed date and pin the no-anchor staff calendar test to January 2027, so the checks no longer fail from 5 January 2027 UTC; every workspace's unit tests were run under five simulated dates.
 

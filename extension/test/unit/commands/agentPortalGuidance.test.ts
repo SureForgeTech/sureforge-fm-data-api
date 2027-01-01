@@ -376,9 +376,20 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
       'error 101',
       'code 401 with HTTP 200',
       'maximum length of 0',
-      "Per Claris's documentation, `adk mcp` works through FileMaker Pro",
+      "Per Claris's documentation, the ADK works through two client connections",
+      'the `filemaker` CLI, a headless client that signs in with a [Full Access] account',
+      'Agent Access in FileMaker Pro 26.1.2 or later',
+      'Manage Agentic Access',
+      '127.0.0.1 port 19080',
+      '`FM_DEV_SERVER_PORT`',
+      '`adk mcp` starts the MCP server',
       'read-only unless the user allows writes',
-      'tried with ADK 0.18.0'
+      '`adk doctor` reports whether the system, workspace and database are ready',
+      'fail with error 303',
+      'Claris FileMaker Cloud the `filemaker` CLI cannot edit hosted files over fmnet',
+      'download the file, edit it with the ADK, then upload it again',
+      'tried with ADK 0.18.0',
+      "checked against Claris's ADK help on 2027-01-01"
     ])
       expect(AGENT_PORTAL_GUIDANCE).toContain(text);
   });
@@ -388,7 +399,9 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
       'https://help.claris.com/en/agentic-development-kit-help/content/index.html'
     );
     expect(AGENT_PORTAL_GUIDANCE).toContain('pre-release software');
-    const connections = AGENT_PORTAL_GUIDANCE.split('### Keep the two MCP connections separate')[1];
+    const connections = AGENT_PORTAL_GUIDANCE.split(
+      "### Keep the ADK and the extension's tools separate"
+    )[1];
     for (const text of [
       'port 5003',
       'Full Access',
