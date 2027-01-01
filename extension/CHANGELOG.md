@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Staff records cannot be deleted from the portal.** The hosted staff route refuses record deletion by default, before any FileMaker call, and the staff screens show no delete control. The refusal holds even on a host that sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated. Part of #809.
+- **A portal published from an older template refuses staff record deletion too.** The runtime template moves to 48, so the changed files are refreshed in a portal that was published earlier and a staff delete is answered with 403 instead of 400. A file you edited is left alone and reported. Part of #809.
+
 - **Adding a page never leaves a page without a field.** The new page starts with the form's last field, and a page that would be left empty takes the last field of the page before it, so the form still saves and the questions keep their order. A form whose every page holds one field gets no new page, and the editor says why.
 - **A new page gets an identifier of its own.** Adding a page to a form that already has one - after a page was removed, or after a saved form is opened again - gives the new page an identifier no other page uses, so the form still saves. A form that was saved with two pages sharing an identifier now opens and saves as well.
 - **A form that shared a page identifier still saves.** A form saved with two pages sharing an identifier opens and saves again, even when fewer fields name that identifier than pages share it: the page that keeps the identifier keeps the field that named it, and a page that cannot keep a field of its own is shown as the page it shared the identifier with. No field of the form is lost.
