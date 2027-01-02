@@ -493,6 +493,8 @@ Each version's changes are listed below, newest first. The [upgrade notes](../UP
 - **Pages that only show records.** In the form editor, **Adding and changing records** can turn the public form off, for everyone or for everyone but staff. The server refuses what you turn off, and `DEPLOY.md` says which rights the FileMaker account does not need.
 - **Staff can sign in with a one-time code.** Off until you set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give every named account its own address in `FMWEB_STAFF_EMAILS`, and fill in the mail settings. The code is good for ten minutes and works once; the password sign-in keeps working.
 - **Adding a page keeps every page with a field and an identifier of its own**, and a form that was saved with two pages sharing an identifier opens and saves again.
+- **Staff records cannot be deleted from the portal.** The staff screens show no delete control, and the hosted staff route refuses a delete request with 403, even when the host sets `FMWEB_STAFF_DELETE_ENABLED=1`. Delete records in FileMaker.
+- **Disconnecting while a sign-in is running no longer signs you back in.** A disconnect also closes the session the stopped sign-in had opened, and a request whose session the server refused signs in again for real instead of retrying the refused token.
 
 Prepare and publish an existing portal again to get the portal changes. [Upgrade notes](../UPGRADE.md#upgrading-from-1160-to-1170)
 

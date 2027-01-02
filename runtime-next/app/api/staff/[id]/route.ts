@@ -33,7 +33,7 @@ import { sendMail, type MailConfig } from '../../../../lib/mail';
 import { allowsStaffChanges, buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffCalendarMove, parseStaffDashboardFilter, planStaffCalendarMove, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
-import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
+import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline, staffDeleteRefusal } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCalendar,
@@ -399,16 +399,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         if (!read.complete) {
           return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
         }
-        return reply({
-          status: 'ok',
-          summary: summarizeStaffDashboard(read.rows, {
-            sumField: sum.fmFieldName,
-            groupField: group.fmFieldName,
-            ...(parsedFilter.equals !== undefined && filterField
-              ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
-              : {})
-          })
-        }, 200);
+        const summary = summarizeStaffDashboard(read.rows, {
+          sumField: sum.fmFieldName,
+          groupField: group.fmFieldName,
+          ...(parsedFilter.equals !== undefined && filterField
+            ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
+            : {})
+        });
+        // A sum that cannot be represented is no figure at all: the dashboard reports unavailable,
+        // the way the preview path does when the figures cannot be vouched for.
+        if (summary.total === null || summary.groups.some((group) => group.total === null)) {
+          return reply({ status: 'unavailable' }, 200);
+        }
+        return reply({ status: 'ok', summary }, 200);
       }
       const handoff = await staffDashboard(id, parsedFilter.equals);
       if (handoff.status === 'uncertain' || handoff.status === 'too-large') return reply({ status: 'unavailable' }, 200);
@@ -593,6 +596,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         result = await staffMoveEvent(id, payload.recordId, move);
       }
       if (result.status === 'ok') forgetPortalRecords(id);
+    } else if (payload.action === 'delete') {
+      // (#809) Deletion is deny-by-default and this template ships no upstream delete at all
+      // (docs/ADR/ADR-0006): the gate names the unmet part of the contract and the refusal
+      // goes out before any adapter could run, so a delete never reaches FileMaker. The
+      // fallback only stands when every contract condition holds, which this template cannot.
+      const refusal = staffDeleteRefusal({
+        role: identity.role,
+        changesAllowed: allowsStaffChanges(example.definition),
+        hasDestinationLayout: Boolean(layout),
+        recordId: payload.recordId,
+        modId: payload.modId
+      });
+      return reply({ error: refusal ?? 'Staff record deletion is not available.' }, 403);
     } else {
       return reply({ error: 'Invalid request.' }, 400);
     }
