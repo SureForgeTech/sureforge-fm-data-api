@@ -118,8 +118,10 @@ describe('the mail that carries the sign-in code', () => {
       vi.stubEnv('FMWEB_MAIL_SMTP_URL', `smtp://127.0.0.1:${relay.port}`);
       const asked = await askForCode('alice@example.com');
       expect(asked.status).toBe(202);
-      // The relay took the message: the code it carries is good.
-      await vi.waitFor(() => expect(relay.dataCount()).toBe(1));
+      // The relay took the message: the code it carries is good. Wait for the body itself,
+      // not the DATA command: the body follows the relay's 354 on the same connection and
+      // can still be on its way when the command has already been counted.
+      await vi.waitFor(() => expect(relay.messages.join('\n')).toMatch(/code is \d{8}/));
       const mailed = /code is (\d{8})/.exec(relay.messages.join('\n'));
       expect(mailed).toBeTruthy();
       const account = staffAccounts().find((candidate) => candidate.name === 'alice')!;
