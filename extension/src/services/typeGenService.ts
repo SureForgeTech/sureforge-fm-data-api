@@ -284,14 +284,21 @@ export class TypeGenService {
       !isAbsolute(outputRelative)
         ? workspaceRoot
         : outputDir;
-    const skippedPaths = await writeGeneratedFiles(
-      [
-        { path: typesPath, content: typesContent },
-        { path: clientPath, content: clientContent },
-        { path: readmePath, content: readmeContent }
-      ],
-      root
-    );
+    const generatedFiles = [
+      { path: typesPath, content: typesContent },
+      // The client imports the names the types file declares, and the readme shows those
+      // names, so neither is written when the types file was skipped.
+      { path: clientPath, content: clientContent, requires: [typesPath] },
+      { path: readmePath, content: readmeContent, requires: [typesPath] }
+    ];
+    const skippedPaths = await writeGeneratedFiles(generatedFiles, root);
+    if (skippedPaths.length === generatedFiles.length) {
+      // Nothing was written: the types file was kept, and the client cannot be built without it.
+      throw new GenerationSkippedError(
+        typesPath,
+        'The client was not written either: it imports the types in that file.'
+      );
+    }
 
     return {
       directory: outputDir,
@@ -1283,11 +1290,15 @@ const RESERVED_CLIENT_TYPE_NAMES = new Set([
  * The type name prefix of each layout (`Sales` gives `SalesFieldData`, `SalesRecord`, `SalesFindRequest`).
  * A layout called `FileMaker` would declare `FileMakerRecord` twice, so a prefix that makes a
  * reserved name gets `Layout` added; all other prefixes stay as they were.
+ * The names are settled in raw-name order, so a layout keeps the same names however the
+ * layouts were picked: two layouts that differ only in case share one prefix, and the order
+ * they were ticked in must not decide which of them gets the plain one.
  */
 function allocateClientTypeSuffixes(layouts: string[]): Map<string, string> {
-  const nameMap = createNameMap(layouts);
+  const ordered = [...new Set(layouts)].sort(compareRawNames);
+  const nameMap = createNameMap(ordered);
   const natural = new Map(
-    layouts.map((layout): [string, string] => [
+    ordered.map((layout): [string, string] => [
       layout,
       toPascalCaseIdentifier(nameMap.rawToFriendly[layout] ?? layout)
     ])
@@ -1357,7 +1368,7 @@ function sanitizeLayoutFileName(layout: string): string {
  * depends on list order.
  */
 function allocateLayoutFileStems(layouts: string[]): string[] {
-  const unique = [...new Set(layouts)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const unique = [...new Set(layouts)].sort(compareRawNames);
   const bases = new Map(unique.map((layout) => [layout, sanitizeLayoutFileName(layout)]));
   const groupSizes = new Map<string, number>();
   for (const base of bases.values()) {
@@ -1397,6 +1408,11 @@ function catalogNaming(layouts: string[], stems: string[], index: number): FileN
       stems.filter((_, other) => layouts[other] !== layout).map((stem) => stem.toLowerCase())
     )
   };
+}
+
+/** Raw names in a fixed order, so a name that is handed out never depends on a list order. */
+function compareRawNames(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**

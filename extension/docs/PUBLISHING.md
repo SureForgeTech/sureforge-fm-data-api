@@ -131,5 +131,6 @@ An automated check publishes to a throwaway Linux server on the same computer, w
 - Windows servers. Use the ZIP and follow `DEPLOY.md`.
 - Confirmation emails. The extension does not send your mail server's settings, so a published form saves the record but sends no email. Use the ZIP and add the `FMWEB_MAIL_` settings from `DEPLOY.md`.
 - Customer pages. A record page or access rule for signed-in customers mails a one-time sign-in code, and the extension does not send your mail server's settings, so **Publish Your Portal** refuses to publish a portal with customer pages for now. Use the ZIP and set `FMWEB_MAIL_SMTP_URL` and `FMWEB_MAIL_FROM` on the host, the way `DEPLOY.md` says.
+- Staff sign-in by code. The code is sent by mail, and the extension does not send your mail server's settings, so a portal published this way has no mail settings: the staff page does not offer the code, and a request for one is refused with 403. Use the ZIP and set `FMWEB_MAIL_SMTP_URL` and `FMWEB_MAIL_FROM` on the host, with `FMWEB_STAFF_EMAIL_SIGNIN` and `FMWEB_STAFF_EMAILS`, the way `DEPLOY.md` says.
 - Several staff accounts. A published website has one account, named `staff`. A workspace opens for it only if you list `staff` in `.fmweb/workspaces.json`.
 - Connections through a proxy. The website needs to sign in to FileMaker Server directly.
