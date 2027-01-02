@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- [FEATURE] Switching a starter form to your own FileMaker fields now asks which field answers each question. A question is paired with a compatible field or left out on purpose, and the starter's names, steps, validation, choices and conditions come with it. A pairing the field cannot hold, or a condition whose question is left out, is refused with a reason, and the record pages, customer access and follow-ups of the sample are turned off and named for review.
 
 ### [FIX]
 

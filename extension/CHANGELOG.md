@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Switching a starter to your own fields asks which field answers each question.** Every question of the starter is paired with a FileMaker field you confirm, or left out on purpose. A suggestion is only offered, never applied on its own. The starter's names, steps, validation, choices and conditions come with the form, and a pairing the field cannot hold, or a condition whose question is left out, is refused with a reason you can act on. The record pages, customer sign-in and the follow-ups of the sample are turned off, and the review names each one so you can set it up again.
+
 ## 1.17.0
 
 _Release notes prepared 2027-01-01._
