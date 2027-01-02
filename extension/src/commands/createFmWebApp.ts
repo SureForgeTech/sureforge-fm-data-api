@@ -1,6 +1,11 @@
 import { randomUUID } from 'crypto';
 import { dropLostReferences, fieldsForSavedForm } from '../services/sourceChange';
-import { prepareStarterSwitch } from '../services/starterSwitch';
+import {
+  prepareStarterSwitch,
+  suggestStarterPairs,
+  targetFits,
+  type StarterPair
+} from '../services/starterSwitch';
 import * as vscode from 'vscode';
 import { eventRegistrationExample, intakeStarters, isCatalogueIntakeLayout, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
@@ -423,12 +428,76 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   // Both generated and synthetic forms use the sample environment. Only the
   // catalogue layout ID identifies a saved sample, even if the layout names match.
   if (saved && options.changeSource && profile && saved.layout.id === starterById(appId)?.example().layout.id) {
+    // Every question of the starter is paired with a FileMaker field the developer confirms, or
+    // left out on purpose. A suggestion is only a suggestion until it is picked.
+    const targets = model!.definition.fields;
+    const suggestions = suggestStarterPairs(saved.definition, targets);
+    const pairs: StarterPair[] = [];
+    const taken = new Set<string>();
+    for (const input of saved.definition.fields) {
+      const suggestion = suggestions.find((item) => item.inputId === input.id);
+      const usable = targets.filter(
+        (target) => !taken.has(target.id) && targetFits(input, target).ok
+      );
+      const ordered = [
+        ...usable.filter((target) => target.id === suggestion?.targetId),
+        ...usable.filter((target) => target.id !== suggestion?.targetId)
+      ];
+      const picked = await vscode.window.showQuickPick(
+        [
+          ...ordered.map((target) => ({
+            label: target.fmFieldName,
+            description:
+              target.id === suggestion?.targetId
+                ? 'Suggested for this question'
+                : target.kind === 'file'
+                  ? 'Container field'
+                  : target.kind,
+            detail:
+              target.id === suggestion?.targetId
+                ? suggestion?.reason === 'exact-name'
+                  ? 'The FileMaker field has the same name as this question.'
+                  : 'The closest field name for this question.'
+                : undefined,
+            target
+          })),
+          {
+            label: 'Leave this question out',
+            description: 'The question is not asked, and nothing is stored for it',
+            target: undefined
+          }
+        ],
+        {
+          title: `Switch to FileMaker fields · ${input.label}`,
+          placeHolder: 'Which FileMaker field answers this question?',
+          ignoreFocusOut: true
+        }
+      );
+      if (!picked) return;
+      if (picked.target) {
+        taken.add(picked.target.id);
+        pairs.push({ inputId: input.id, targetId: picked.target.id });
+      }
+    }
     const review = prepareStarterSwitch(saved.definition, model!.definition,
-      saved.layout.fmLayoutName === model!.layout.fmLayoutName);
+      saved.layout.fmLayoutName === model!.layout.fmLayoutName, pairs);
+    if (review.blocked.length) {
+      await vscode.window.showErrorMessage(
+        'This switch cannot go on yet. ' + review.blocked.join(' ')
+      );
+      return;
+    }
     const proceed = 'Open draft';
     const choice = await vscode.window.showWarningMessage(
       'Switch this starter to FileMaker fields?',
-      { modal: true, detail: review.detail + '\n\nReview the draft before saving. Your saved app stays unchanged until you save.' },
+      {
+        modal: true,
+        detail:
+          review.detail +
+          '\n\n' +
+          review.review.join('\n') +
+          '\n\nReview the draft before saving. Your saved app stays unchanged until you save.'
+      },
       proceed
     );
     if (choice !== proceed) return;
