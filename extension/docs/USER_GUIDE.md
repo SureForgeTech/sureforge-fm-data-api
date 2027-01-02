@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.16.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.17.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.16.0](#new-in-1160)
+4. [What's new](#whats-new), starting with [New in 1.17.0](#new-in-1170)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -484,6 +484,20 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.17.0
+
+- **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address and see only their own records. A form with customer pages can only be published with the ZIP: **Publish Your Portal** refuses to publish it for now, because it does not send mail settings to the server. Set up email on your host from `DEPLOY.md`.
+- **New starters: Customer Portal and Signed Form.** Customer Portal has customer sign-in already set up; customers send a request, then sign in to see only their own. Signed Form starts with a signature.
+- **Signatures.** Set a container field's **Input type** to **Signature**. Visitors draw with a finger, pen or mouse, or type their name, and the picture is saved in a FileMaker container field. Signed-in staff see it on the record.
+- **Pages that only show records.** In the form editor, **Adding and changing records** can turn the public form off, for everyone or for everyone but staff. The server refuses what you turn off, and `DEPLOY.md` says which rights the FileMaker account does not need.
+- **Staff can sign in with a one-time code.** Off until you set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give every named account its own address in `FMWEB_STAFF_EMAILS`, and fill in the mail settings. The code is good for ten minutes and works once; the password sign-in keeps working.
+- **Adding a page keeps every page with a field and an identifier of its own**, and a form that was saved with two pages sharing an identifier opens and saves again.
+- **Staff record deletion was never part of the portal.** No version ever offered a delete control. A hand-made delete request is now refused with 403 instead of 400, even when the host sets `FMWEB_STAFF_DELETE_ENABLED=1`. Delete records in FileMaker.
+- **The Script Runner keeps a record ID with its connection and layout.** A record ID is forgotten when the panel moves to another layout or connection, and a run never names the record of another layout, not even while the layouts of a new connection are still loading. A record ID typed before the layouts arrive is kept.
+- **Disconnecting while a sign-in is running no longer signs you back in.** A disconnect also closes the session the stopped sign-in had opened, and a request whose session the server refused signs in again for real instead of retrying the refused token.
+
+Prepare and publish an existing portal again to get the portal changes. [Upgrade notes](../UPGRADE.md#upgrading-from-1160-to-1170)
 
 ### New in 1.16.0
 
