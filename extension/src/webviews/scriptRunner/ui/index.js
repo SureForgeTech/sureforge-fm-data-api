@@ -10,8 +10,10 @@ const state = {
   scriptRunnerEnabled: true,
   includeAuthByDefault: false,
   parameterBuilderEnabled: true,
-  // The connection and layout the record ID in the box belongs to.
-  recordContext: undefined
+  // The connection and the layout the record ID in the box belongs to. A record ID names one
+  // record of one layout on one connection, so it is only ever sent with that connection and
+  // that layout.
+  recordOwner: undefined
 };
 
 const PARAMETER_VALUE_TYPES = ['string', 'number', 'bool', 'json'];
@@ -90,6 +92,9 @@ window.addEventListener('message', (event) => {
 profileSelect.addEventListener('change', () => {
   // A record of one connection is not a record of another, so the ID goes with the old one.
   forgetRecordId();
+  // The layouts of the connection left behind do not apply to the new one, so the box is
+  // emptied and filled again when the list of the new one arrives.
+  clearLayouts();
   requestLayouts(profileSelect.value);
   requestScripts(profileSelect.value);
 });
@@ -100,7 +105,11 @@ layoutSelect.addEventListener('change', () => {
 });
 
 recordIdInput.addEventListener('input', () => {
-  state.recordContext = recordIdInput.value.trim() ? contextKey() : undefined;
+  // The ID belongs to the connection and the layout that are on screen when it is typed. A
+  // layout that is not known yet leaves the ID waiting for the one the panel settles on.
+  state.recordOwner = recordIdInput.value.trim()
+    ? { profileId: profileSelect.value, layout: layoutSelect.value || undefined }
+    : undefined;
 });
 
 buildParameterButton.addEventListener('click', () => {
@@ -208,17 +217,14 @@ function applyInit(payload) {
     closeParameterBuilder();
   }
 
-  if (state.defaults && typeof state.defaults.recordId === 'string') {
-    recordIdInput.value = state.defaults.recordId;
-  } else {
-    // The panel is opened again: the record of the panel before it belongs to the layout it
-    // was typed for, and the new layout may name a different record by that ID.
-    recordIdInput.value = '';
-  }
-  // The ID belongs to the context that is applied next, which the layout list settles.
-  state.recordContext = undefined;
+  // The connection and the layout the panel is about to show.
+  const target = resolveTarget();
+  // Whether the panel leaves the connection and the layout it shows.
+  const moves = panelMoves(target);
+  // The record ID that arrives with the panel, or the one the panel holds.
+  applyRecordId(moves);
 
-  renderProfiles();
+  renderProfiles(target, moves);
 
   if (state.scriptRunnerEnabled) setStatus('Ready.');
   else
@@ -228,7 +234,56 @@ function applyInit(payload) {
     );
 }
 
-function renderProfiles() {
+/** The connection and the layout the panel is about to show. */
+function resolveTarget() {
+  let profileId = state.defaults && state.defaults.profileId;
+  if (!profileId) {
+    profileId = state.activeProfileId || (state.profiles[0] && state.profiles[0].id);
+  }
+
+  if (!state.profiles.some((profile) => profile.id === profileId)) {
+    profileId = state.profiles[0] && state.profiles[0].id;
+  }
+
+  return { profileId, layout: state.defaults && state.defaults.layout };
+}
+
+/**
+ * Whether the panel leaves the connection and the layout it shows. The record of the one it
+ * leaves is not a record of the one it comes to, so it goes with the old one.
+ */
+function panelMoves(target) {
+  if (profileSelect.value !== target.profileId) {
+    return true;
+  }
+  return Boolean(target.layout) && target.layout !== layoutSelect.value;
+}
+
+/**
+ * The record ID that arrives with the panel, and the one the panel holds. A record ID names one
+ * record of one layout on one connection, so the ID in the box only survives an init that names
+ * the connection and the layout it was typed for.
+ */
+function applyRecordId(moves) {
+  const defaults = state.defaults;
+  const arriving = defaults && typeof defaults.recordId === 'string' ? defaults.recordId : '';
+
+  if (arriving.trim()) {
+    // The ID belongs to the connection and the layout the panel names.
+    recordIdInput.value = arriving;
+    state.recordOwner = { profileId: defaults.profileId, layout: defaults.layout };
+    return;
+  }
+
+  if (moves || !recordIdInput.value.trim()) {
+    // The panel moves to another connection or another layout: the record of the one it leaves
+    // is not a record of the one it comes to. Otherwise the ID it holds stays, and the settling
+    // drops it when the panel does not settle on the connection and the layout it was typed for.
+    forgetRecordId();
+  }
+}
+
+function renderProfiles(target, moves) {
   if (
     !syncSelectOptions(
       profileSelect,
@@ -241,18 +296,16 @@ function renderProfiles() {
     return;
   }
 
-  let selectedProfileId = state.defaults && state.defaults.profileId;
-  if (!selectedProfileId) {
-    selectedProfileId = state.activeProfileId || state.profiles[0].id;
+  profileSelect.value = target.profileId;
+
+  if (moves) {
+    // The layouts of the connection or the layout left behind do not apply to the one the panel
+    // comes to, so the box is emptied and filled again when the new list arrives.
+    clearLayouts();
   }
 
-  if (!state.profiles.some((profile) => profile.id === selectedProfileId)) {
-    selectedProfileId = state.profiles[0].id;
-  }
-
-  profileSelect.value = selectedProfileId;
-  requestLayouts(selectedProfileId, state.defaults && state.defaults.layout);
-  requestScripts(selectedProfileId);
+  requestLayouts(target.profileId, target.layout);
+  requestScripts(target.profileId);
 }
 
 function requestLayouts(profileId, preferredLayout) {
@@ -337,10 +390,14 @@ function applyLayouts(payload) {
 }
 
 function renderLayouts(layouts, preferredLayout) {
+  // The layout the panel showed before the list was replaced, so the panel can stay on it.
+  const previous = layoutSelect.value;
+  const list = Array.isArray(layouts) ? layouts : [];
+
   if (
     !syncSelectOptions(
       layoutSelect,
-      Array.isArray(layouts) ? layouts : [],
+      list,
       (layout) => layout,
       (layout) => layout,
       'No layouts available'
@@ -349,19 +406,14 @@ function renderLayouts(layouts, preferredLayout) {
     return;
   }
 
-  if (preferredLayout && layouts.includes(preferredLayout)) {
-    setLayout(preferredLayout);
-    return;
-  }
-
-  if (!layouts.includes(layoutSelect.value)) {
-    setLayout(layouts[0]);
-  }
-}
-
-/** The connection and layout a run is about. A record ID only means something inside one of them. */
-function contextKey() {
-  return `${profileSelect.value}\u0000${layoutSelect.value}`;
+  // The layout the panel settles on: the one the panel names, the one it showed, or the first.
+  const target =
+    preferredLayout && list.includes(preferredLayout)
+      ? preferredLayout
+      : list.includes(previous)
+        ? previous
+        : list[0];
+  setLayout(target);
 }
 
 /**
@@ -371,17 +423,74 @@ function contextKey() {
  */
 function setLayout(layout) {
   layoutSelect.value = layout;
-  const context = contextKey();
-  if (state.recordContext !== undefined && state.recordContext !== context) {
-    recordIdInput.value = '';
+  settleRecordContext();
+}
+
+/**
+ * The record ID in the box belongs to one connection and one layout. When the panel settles on
+ * another one, the ID is dropped, so a run never names a record of a layout the user did not
+ * choose. An ID whose layout was not known yet - typed before the layout list arrived - belongs
+ * to the layout the panel settles on, so it is not lost on the way.
+ */
+function settleRecordContext() {
+  const owner = state.recordOwner;
+  if (!owner) {
+    return;
   }
-  state.recordContext = recordIdInput.value.trim() ? context : undefined;
+
+  const profileId = profileSelect.value;
+  const layout = layoutSelect.value;
+
+  if (!profileId || !layout) {
+    // There is nothing to bind to yet: the ID waits for the panel to settle.
+    return;
+  }
+
+  if (owner.profileId !== profileId || (owner.layout !== undefined && owner.layout !== layout)) {
+    // A record of another connection or another layout is not a record of this one.
+    forgetRecordId();
+    return;
+  }
+
+  if (owner.layout === undefined) {
+    // The ID was typed before its layout was known: it belongs to the layout the panel settles
+    // on.
+    state.recordOwner = { profileId, layout };
+  }
 }
 
 /** The record ID belongs to the layout and connection it was typed for, so it goes with them. */
 function forgetRecordId() {
   recordIdInput.value = '';
-  state.recordContext = undefined;
+  state.recordOwner = undefined;
+}
+
+/** The layouts of the connection left behind do not apply, so the box is emptied. */
+function clearLayouts() {
+  syncSelectOptions(
+    layoutSelect,
+    [],
+    (layout) => layout,
+    (layout) => layout,
+    'No layouts available'
+  );
+}
+
+/**
+ * The record ID a run may carry. A record ID names one record of one layout on one connection,
+ * so it is sent only while it still belongs to the layout and the connection the run is about.
+ */
+function recordIdForRun() {
+  const owner = state.recordOwner;
+  if (!owner) {
+    return '';
+  }
+
+  if (owner.profileId !== profileSelect.value || owner.layout !== layoutSelect.value) {
+    return '';
+  }
+
+  return recordIdInput.value.trim();
 }
 
 /**
@@ -426,7 +535,7 @@ function collectPayload(needsTimeout) {
   return {
     profileId,
     layout,
-    recordId: recordIdInput.value.trim(),
+    recordId: recordIdForRun(),
     scriptName,
     scriptParam: scriptParamInput.value,
     // A request with no deadline of its own carries no deadline at all.
