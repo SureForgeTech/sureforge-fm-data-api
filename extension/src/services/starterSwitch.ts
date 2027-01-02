@@ -117,7 +117,7 @@ export function suggestStarterPairs(
   targets: readonly StarterTarget[]
 ): StarterSuggestion[] {
   const scored: { input: IntakeField; target: StarterTarget; reason: StarterSuggestionReason; score: number }[] = [];
-  previous.fields.forEach((input, order) => {
+  previous.fields.forEach((input) => {
     for (const target of targets) {
       if (!targetFits(input, target).ok) continue;
       const inputWords = words(input.fmFieldName);
@@ -205,7 +205,7 @@ export function prepareStarterSwitch(
   const inputs = new Map(previous.fields.map((field) => [field.id, field]));
   const targets = new Map(proposed.fields.map((field) => [field.id, field]));
   // Without confirmed pairings the starter's own exact names are the only ones that fit.
-  const chosen: StarterPair[] =
+  const chosen: readonly StarterPair[] =
     pairs ??
     (sameLayout
       ? previous.fields.flatMap((field) => {

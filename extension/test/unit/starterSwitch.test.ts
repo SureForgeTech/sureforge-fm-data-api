@@ -245,6 +245,44 @@ it('blocks a pairing the FileMaker field cannot hold', () => {
   expect(review.blocked.join(' ')).toContain('Category');
 });
 
+it('turns the record pages, the access and the follow-ups of the sample off for review', () => {
+  const { definition } = supportTicketExample();
+  definition.views = {
+    list: { fields: ['name', 'email'], filter: [], access: 'public' },
+    detail: { fields: ['name'], filter: [], access: 'public' },
+    customerEmailFieldId: 'email'
+  };
+  definition.confirmation = { addressFieldId: 'email', subject: 'Thanks', body: 'Thanks' };
+  definition.postSubmitScript = { name: 'After the ticket' };
+  const targets = targetsFor(definition);
+  const pairs: StarterPair[] = definition.fields.map((field, index) => ({
+    inputId: field.id,
+    targetId: targets[index]!.id
+  }));
+  const proposed = {
+    ...definition,
+    fields: targets.map((target, index) => ({
+      ...definition.fields[index]!,
+      id: target.id,
+      fmFieldName: target.fmFieldName
+    }))
+  };
+  const review = prepareStarterSwitch(definition, proposed, false, pairs);
+  const draft = intakeDefinitionSchema.parse(review.definition);
+  // The record pages, the customer access and the follow-ups of a sample never carry over on
+  // their own: they are off, and the developer is told to look at each one.
+  expect(draft.views).toBeUndefined();
+  expect(draft.confirmation).toBeUndefined();
+  expect(draft.postSubmitScript).toBeUndefined();
+  expect(review.review.join(' ')).toContain('record list');
+  expect(review.review.join(' ')).toContain('record detail page');
+  expect(review.review.join(' ')).toContain('Customer sign-in');
+  expect(review.review.join(' ')).toContain('confirmation email');
+  expect(review.review.join(' ')).toContain('after-submit script');
+  expect(review.detail).toContain('Record list turned off.');
+  expect(review.detail).toContain('Confirmation email turned off.');
+});
+
 it('keeps a question that is left out out of the record and off the record pages', () => {
   const { definition } = supportTicketExample();
   const targets = targetsFor(definition);
