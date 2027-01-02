@@ -47,10 +47,10 @@ PR title prefix matches the highest-tier label added:
 ### [FEATURE]
 
 - FM Web forms can show records only: new records, and optionally staff changes, are refused on every route.
-- Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 47.)
+- Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 48.)
 - Staff can sign in to the portal with a one-time code sent by email. It is off by default: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give the named accounts their addresses in `FMWEB_STAFF_EMAILS`, and the mail settings have to be there as well. The password sign-in keeps working exactly as before.
-- A new Customer Portal template has customer sign-in already set up. The customer and staff sign-in pages were redesigned and use the form's own colors. (Runtime template 47.)
-- Forms can collect a signature, drawn or typed, and save it as a picture in a container field; signed-in staff see it on the record. A new Signed Form template starts with one. (Runtime template 47.)
+- A new Customer Portal template has customer sign-in already set up. The customer and staff sign-in pages were redesigned and use the form's own colors. (Runtime template 48.)
+- Forms can collect a signature, drawn or typed, and save it as a picture in a container field; signed-in staff see it on the record. A new Signed Form template starts with one. (Runtime template 48.)
 - Changing a saved form's fields keeps record pages, customer sign-in, rules and staff views on the same FileMaker fields, and lists anything it has to turn off.
 
 ### [FIX]
@@ -58,8 +58,8 @@ PR title prefix matches the highest-tier label added:
 - A customer sign-in that has reached the hourly limit for its address is told to wait. It is no longer handed a code that was never stored and could never be used, and the answer is the same for every address, registered or not.
 - A staff dashboard whose sum is too large to be a number reports the dashboard as unavailable, the way the preview already did, instead of sending a total that arrives empty.
 - An upload that carries two files is refused instead of taking the first file and dropping the other. Only the file part named `file` is the upload, as before, so a file that arrives under another name is refused too.
-- [FIX] The Script Runner keeps a record ID with the connection and the layout it was typed for: a run never carries the record of another layout or another connection, not even while the layouts of a new connection are still loading, and a record ID typed before the layouts arrive is kept and used with the layout the panel settles on.
-- [FIX] Generating snippets leaves a snippet file that holds a list of snippets as it is, instead of writing a file that lost the generated snippets and no longer parses as a snippet file.
+- The Script Runner keeps a record ID with the connection and the layout it was typed for: a run never carries the record of another layout or another connection, not even while the layouts of a new connection are still loading, and a record ID typed before the layouts arrive is kept and used with the layout the panel settles on.
+- Generating snippets leaves a snippet file that holds a list of snippets as it is, instead of writing a file that lost the generated snippets and no longer parses as a snippet file.
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 - A mistyped staff sign-in code can be corrected on the screen: the code field, the address and the error stay, and a new code is one button away.
 - The mail that carries a staff sign-in code is stopped when its time limit passes: the connection to the relay is closed and the code is dropped, so a mail with a code that is no longer valid cannot go out.
@@ -86,8 +86,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- The hosted staff portal refuses record deletion by default: the staff route answers every delete request with 403 before any FileMaker call, and the staff screens show no delete control. The refusal holds even when the host sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated on a disposable fixture (Part of #809, ADR-0006).
-- A portal published from an older template is refreshed by runtime template 48, so the staff route refuses record deletion there too and answers with 403 instead of 400. A file you edited is left alone and reported (Part of #809).
+- The hosted staff portal never offered staff record deletion, and a hand-made delete request is now refused: the staff route answers every delete request with 403 before any FileMaker call, instead of the 400 it answered before. The staff screens show no delete control. The refusal holds even when the host sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated on a disposable fixture (Part of #809, ADR-0006).
+- A portal published from an older template is refreshed by runtime template 48, so the staff route refuses a hand-made delete there too and answers with 403 instead of 400. A file you edited is left alone and reported (Part of #809).
 - Sign-in by code answers every address the same way: an address that names a staff account, an address that names none and an address whose account was removed are counted in the same counters and get the same status, headers and words. The counters of the code path are bounded in number and in age, so a flood of addresses cannot grow the server without end nor push out the counter of the address it is attacking, and the password sign-in keeps working while they are full. Two staff accounts may not share one address: the portal refuses to run with such a setting and says why.
 
 ## 1.16.0 (2026-12-26)
