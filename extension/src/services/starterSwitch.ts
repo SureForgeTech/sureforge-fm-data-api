@@ -240,8 +240,8 @@ export function prepareStarterSwitch(
     paired.set(input.id, target);
   }
 
-  // The starter's own identifier stays with the question, so every rule that names it still
-  // names the same question after the switch.
+  // Each question keeps the identifier of the FileMaker field that answers it, and every rule
+  // that names another question is pointed at the field that now holds that question.
   const mergedId = new Map<string, string>();
   for (const [inputId, target] of paired) mergedId.set(inputId, target.id);
   const fields: IntakeField[] = [];
