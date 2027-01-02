@@ -32,7 +32,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- The staff sign-in code mail test waits for the message body at the stub relay instead of the DATA command count, so a slow machine can no longer make it read the code before the body arrives. No behaviour of the portal or the extension changes.
 
 ### [SECURITY]
 

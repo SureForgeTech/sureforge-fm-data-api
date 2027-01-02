@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [INTERNAL] The staff sign-in code mail test waits for the message body at the stub relay instead of the DATA command count, so a slow machine can no longer make it read the code before the body arrives. No behaviour of the portal or the extension changes.
+
 ## 1.17.0
 
 _Release notes prepared 2027-01-01._
