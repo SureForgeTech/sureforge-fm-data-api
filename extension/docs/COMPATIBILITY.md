@@ -2,6 +2,10 @@
 
 This extension talks to FileMaker through the FileMaker Data API. A server is compatible when it exposes the standard Data API under `/fmi/data`, accepts HTTPS requests from your machine or proxy, and the target database account has the `fmrest` extended privilege enabled.
 
+## Release 1.17.0 validation
+
+Automated tests of the changes in 1.17.0 ran on Windows and Linux with a mock FileMaker Data API, and the portal smoke check ran against a local Docker server. They have not been tried against a real FileMaker Server. The last checks on one are listed under 1.16.0 below.
+
 ## Release 1.16.0 validation
 
 Release 1.16.0 was tried against a real FileMaker Server with test data. The [run record](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/878#issuecomment-8122570977) on the release pull request, dated December 27, 2026, says what passed:

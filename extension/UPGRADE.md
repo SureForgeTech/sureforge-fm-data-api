@@ -7,12 +7,14 @@ What to do, and what will look different, when you move from one version to the 
 Your connections, saved queries, forms and published portals carry over. If you are coming from an older version, also read the sections below.
 
 - **Prepare your portals again to get the changes.** Run **Prepare for publishing**, check the preview, then publish. This moves the portal to runtime template 48. Files you edited yourself are left alone. Until you do this, a published portal keeps working as it does now.
-- **Staff records cannot be deleted from the portal.** The staff screens no longer show a way to delete a record, and the hosted staff route refuses a delete request with 403 before any FileMaker call, even on a host that sets `FMWEB_STAFF_DELETE_ENABLED=1`. Delete records in FileMaker, the way you did before staff delete was ever offered.
-- **Customer sign-in needs email on your host.** A record page that only signed-in customers can open, or a customer access rule, mails a one-time code to the visitor's address. On a ZIP deployment the mail settings in `DEPLOY.md` have to be filled in before customers can sign in.
+- **Staff record deletion was never part of the portal.** No version ever offered it; the staff screens have no delete control. A hand-made delete request is now refused with 403 instead of 400, before any FileMaker call, even on a host that sets `FMWEB_STAFF_DELETE_ENABLED=1`. Keep deleting records in FileMaker, the way you always have.
+- **Customer sign-in needs the ZIP deployment.** The portal mails a one-time code to the visitor, and **Publish Your Portal** does not send mail settings to the server, so it refuses to publish a portal with customer pages for now. Download the ZIP, follow `DEPLOY.md` on your host, and fill in the `FMWEB_MAIL_` settings before customers can sign in.
+- **The Script Runner keeps a record ID with its connection and layout.** A record ID is forgotten when the panel moves to another layout or another connection, and a run carries it only while it still belongs to the layout and the connection on screen, so nothing goes out while the layouts of a new connection are still loading. A record ID typed before the layouts arrive is kept. Type the record ID again when you change layout or connection on purpose.
 - **Staff sign-in by code is off until you turn it on.** Set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give every named account its own address in `FMWEB_STAFF_EMAILS`, and fill in the mail settings. The password sign-in keeps working exactly as before, and the portal refuses to run while two accounts share one address.
 - **The sign-in pages look different.** Customer and staff sign-in are now one clear card with full-size boxes, in your form's own colors and with your organization's name for customers. Nothing needs to be entered again.
+- **Going back needs a copy of your forms.** A form you create or save in 1.17.0 gets a newer format — the saved form format moves from 10 to 11 — that 1.16.0 cannot open. Forms you only open, and do not save, stay as they were. Before you upgrade, commit or copy the `.fmweb` folder in your project.
 
-To go back, install 1.16.0 from the Marketplace's version list. Portals made with 1.17.0 stay online, but do not prepare them again with the older version.
+To go back, install 1.16.0 from the Marketplace's version list and restore your copy of the forms. Portals made with 1.17.0 stay online, but do not prepare them again with the older version.
 
 ## Upgrading from 1.15.1 to 1.16.0
 
