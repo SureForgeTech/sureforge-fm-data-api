@@ -42,6 +42,11 @@ function words(value: string): string {
  * Whether a FileMaker field can hold what this input collects. The answer names the field and
  * what is wrong with it, so a blocked pairing can be acted on instead of guessed at.
  */
+/** The question as the developer knows it, with the FileMaker field it asks for. */
+function question(input: IntakeField): string {
+  return `“${input.label}” (the ${input.fmFieldName} field)`;
+}
+
 export function targetFits(
   input: IntakeField,
   target: StarterTarget
@@ -51,7 +56,7 @@ export function targetFits(
     if (target.kind !== 'file')
       return {
         ok: false,
-        reason: `“${input.label}” uploads a file, and “${name}” is not a container field.`
+        reason: `${question(input)} uploads a file, and “${name}” is not a container field.`
       };
     return { ok: true };
   }
@@ -59,7 +64,7 @@ export function targetFits(
     if (target.kind !== 'select')
       return {
         ok: false,
-        reason: `“${input.label}” asks for one of several choices, and “${name}” is not a field with a value list.`
+        reason: `${question(input)} asks for one of several choices, and “${name}” is not a field with a value list.`
       };
     const missing = (input.options ?? []).filter(
       (option) => !(target.options ?? []).includes(option)
@@ -67,7 +72,7 @@ export function targetFits(
     if (missing.length)
       return {
         ok: false,
-        reason: `“${name}” does not offer ${missing.map((option) => `“${option}”`).join(', ')}, which “${input.label}” asks for.`
+        reason: `“${name}” does not offer ${missing.map((option) => `“${option}”`).join(', ')}, which ${question(input)} asks for.`
       };
     return { ok: true };
   }
@@ -75,7 +80,7 @@ export function targetFits(
     if (target.kind !== 'number')
       return {
         ok: false,
-        reason: `“${input.label}” collects a number, and “${name}” is not a number field.`
+        reason: `${question(input)} collects a number, and “${name}” is not a number field.`
       };
     return { ok: true };
   }
@@ -83,7 +88,7 @@ export function targetFits(
     if (target.kind !== 'date')
       return {
         ok: false,
-        reason: `“${input.label}” collects a date, and “${name}” is not a date field.`
+        reason: `${question(input)} collects a date, and “${name}” is not a date field.`
       };
     return { ok: true };
   }
@@ -91,14 +96,14 @@ export function targetFits(
     if (target.kind !== 'email' && target.kind !== 'text')
       return {
         ok: false,
-        reason: `“${input.label}” collects an email address, and “${name}” is not a text field.`
+        reason: `${question(input)} collects an email address, and “${name}” is not a text field.`
       };
     return { ok: true };
   }
   if (target.kind !== 'text' && target.kind !== 'textarea')
     return {
       ok: false,
-      reason: `“${input.label}” collects text, and “${name}” is not a text field.`
+      reason: `${question(input)} collects text, and “${name}” is not a text field.`
     };
   return { ok: true };
 }
@@ -157,7 +162,9 @@ function mergedField(input: IntakeField, target: IntakeField): IntakeField {
     signature: undefined,
     omitFromWrite: undefined,
     readOnly: undefined,
-    showWhen: undefined
+    showWhen: undefined,
+    // The step the question was on comes with it.
+    pageId: input.pageId
   };
   if (input.display) merged.display = input.display;
   if (input.options) merged.options = input.options;
@@ -242,16 +249,16 @@ export function prepareStarterSwitch(
     const target = paired.get(input.id);
     if (!target) continue;
     const merged = mergedField(input, target);
+    // A question that named no step starts on the first one, so the form still saves.
+    if (previous.pages) merged.pageId = input.pageId ?? previous.pages[0]!.id;
     const rule = input.showWhen;
     if (rule) {
       const controller = mergedId.get(rule.fieldId);
-      if (!controller) {
+      if (controller) merged.showWhen = { ...rule, fieldId: controller };
+      else
         blocked.push(
-          `“${input.label}” is only asked when “${inputs.get(rule.fieldId)?.label ?? rule.fieldId}” is “${rule.equals}”. That question is left out, so the rule cannot be kept. Pair it, or leave “${input.label}” out too.`
+          `“${input.label}” is only asked when ${question(inputs.get(rule.fieldId) ?? input)} is “${rule.equals}”. That question is left out, so the rule cannot be kept. Pair it, or leave “${input.label}” out too.`
         );
-        continue;
-      }
-      merged.showWhen = { ...rule, fieldId: controller };
     }
     fields.push(merged);
   }
@@ -299,6 +306,12 @@ export function prepareStarterSwitch(
   list(
     'Left out',
     previous.fields.filter((field) => !paired.has(field.id)).map((field) => field.label)
+  );
+  list(
+    'Removed choices',
+    previous.fields
+      .filter((field) => !paired.has(field.id) && field.kind === 'select')
+      .map((field) => field.label)
   );
   list(
     'Changed required setting',

@@ -1299,16 +1299,13 @@ describe('Create FM Web App production controller', () => {
         'Open draft'
       );
       const { detail } = warning.mock.calls[0]![1] as vscode.MessageOptions;
-      expect(detail).toContain('Removed inputs');
-      expect(detail).toContain('New fields');
-      if (starter.id === 'event-registration') {
-        expect(detail).toContain('Retained fields — " Full Name "');
-        expect(detail).toContain('Removed choices — "Session"');
-      }
-      if (starter.id === 'membership-signup')
-        expect(detail).toContain('Removed steps — "Step 2 — Your membership"');
+      // Every question of the starter is paired with a FileMaker field, and the pairs are named.
+      expect(detail).toContain('Paired fields');
+      expect(detail).not.toContain('Removed inputs');
+      if (starter.id === 'event-registration')
+        expect(detail).toContain('Paired fields — "Your name →  Full Name "');
       if (starter.id === 'support-ticket')
-        expect(detail).toContain('Removed conditions — "Order Number"');
+        expect(detail).not.toContain('Removed conditions');
       expect(open).not.toHaveBeenCalled();
       expect(project.setActiveProfile).not.toHaveBeenCalled();
       expect(project.syncMetadata).not.toHaveBeenCalled();

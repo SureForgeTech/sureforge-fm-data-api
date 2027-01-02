@@ -14,11 +14,14 @@ import {
 } from '../../src/services/starterSwitch';
 
 /** The FileMaker fields of a second layout: the same names, other identifiers. */
-function targetsFor(definition: { fields: { fmFieldName: string; kind: string }[] }) {
+function targetsFor(definition: {
+  fields: { fmFieldName: string; kind: string; options?: string[] }[];
+}) {
   return definition.fields.map((field, index) => ({
     id: `field-${index + 1}`,
     fmFieldName: field.fmFieldName,
-    kind: field.kind
+    kind: field.kind,
+    ...(field.options ? { options: field.options } : {})
   }));
 }
 
@@ -161,6 +164,22 @@ it('pairs each question with a compatible field and keeps its own rules', () => 
   expect(category.label).toBe('What is the problem about?');
   expect(category.options).toEqual(['An order', 'My account', 'Something else']);
   expect(category.display).toBe('radio');
+  // The steps come with the questions that are on them.
+  const steps = { id: 'about', title: 'About you', description: '' };
+  const onSteps = {
+    ...definition,
+    pages: [steps],
+    fields: definition.fields.map((field) => ({ ...field, pageId: 'about' }))
+  };
+  const withSteps = prepareStarterSwitch(
+    onSteps,
+    { ...proposed, pages: [steps] },
+    false,
+    pairs
+  );
+  const stepDraft = intakeDefinitionSchema.parse(withSteps.definition);
+  expect(stepDraft.pages?.[0]?.title).toBe('About you');
+  expect(stepDraft.fields.every((field) => field.pageId === 'about')).toBe(true);
   // The condition still names the question it names.
   const order = draft.fields.find((field) => field.fmFieldName === 'Order Number')!;
   expect(order.showWhen).toEqual({ fieldId: category.id, equals: 'An order' });
@@ -238,10 +257,10 @@ it('keeps a question that is left out out of the record and off the record pages
   const kept = definition.fields.filter((field) => field.id !== 'order');
   const proposed = {
     ...definition,
-    fields: kept.map((field, index) => ({
+    fields: kept.map((field) => ({
       ...field,
-      id: targets[index]!.id,
-      fmFieldName: targets[index]!.fmFieldName
+      id: targets.find((target) => target.fmFieldName === field.fmFieldName)!.id,
+      fmFieldName: field.fmFieldName
     }))
   };
   const review = prepareStarterSwitch(definition, proposed, false, pairs);
