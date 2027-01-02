@@ -8,7 +8,7 @@ Version 1.13.0 was published manually on 2026-12-15 from commit `00d7bb2482c8c65
 
 ## Before you start
 
-- Everything planned for 1.17.0 is on `main` once [the release PR #878](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/878) is merged. Version 1.16.0 was tagged on 2026-12-27 at `a3b7ec57` and does not have it. Check the PR's review and required checks before you build.
+- Everything planned for 1.17.0 is on `main` once [the release PR #900](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/900) is merged. Version 1.16.0 was tagged on 2026-12-27 at `a3b7ec57` and does not have it. Check the PR's review and required checks before you build.
 - Try the release once against a real FileMaker Server with test data **before you upload it**: install the VSIX from step 1, connect, choose Contact Form, publish to a Linux server and send one record. The automated checks used a simulated FileMaker Server and a local Docker server.
 
 - The release pull request (`[minor] Release 1.17.0`) must be **merged** before these steps. Review scope with `git log v1.16.0..origin/main --oneline`. The release commit for 1.17.0 is the commit that landed that pull request on `main` (the commands below read it from the merged pull request). Later merges to `main` do not matter, because the steps below pin that commit; a build from any later commit would be a different VSIX.
@@ -27,11 +27,11 @@ test ! -e release-1.17.0 && test ! -L release-1.17.0 || exit 1
 git clone https://github.com/SureForgeTech/sureforge-fm-data-api.git release-1.17.0 || exit 1
 cd release-1.17.0 || exit 1
 git fetch origin || exit 1
-# Use the full SHA from the final independent review of PR #878 or its landing commit.
+# Use the full SHA from the final independent review of PR #900 or its landing commit.
 REVIEWED_HEAD='<reviewed full SHA>'
-RELEASE_SHA="$(gh pr view 878 --repo SureForgeTech/sureforge-fm-data-api --json state,mergeCommit --jq 'select(.state == "MERGED").mergeCommit.oid')" || exit 1
+RELEASE_SHA="$(gh pr view 900 --repo SureForgeTech/sureforge-fm-data-api --json state,mergeCommit --jq 'select(.state == "MERGED").mergeCommit.oid')" || exit 1
 test -n "$RELEASE_SHA" && git merge-base --is-ancestor "$RELEASE_SHA" origin/main || exit 1
-git fetch origin refs/pull/878/head || exit 1
+git fetch origin refs/pull/900/head || exit 1
 PR_HEAD="$(git rev-parse FETCH_HEAD)" || exit 1
 test "$REVIEWED_HEAD" = "$PR_HEAD" || test "$REVIEWED_HEAD" = "$RELEASE_SHA" || exit 1
 REVIEWED_TREE="$(git rev-parse "$REVIEWED_HEAD^{tree}")" || exit 1
