@@ -36,7 +36,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- [SECURITY] The development and publish tool chains use a fixed glob matcher. `@vscode/vsce` and `typedoc` still ask for minimatch 10, so the repository keeps a narrow npm override in `package.json` and `tools/publish/package.json` that pins minimatch 11.0.33 until those two packages ship a release that accepts 11.
 
 ## 1.17.0 (2027-01-01)
 
