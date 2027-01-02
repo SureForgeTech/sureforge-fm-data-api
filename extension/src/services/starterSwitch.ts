@@ -116,7 +116,12 @@ export function suggestStarterPairs(
   previous: IntakeDefinition,
   targets: readonly StarterTarget[]
 ): StarterSuggestion[] {
-  const scored: { input: IntakeField; target: StarterTarget; reason: StarterSuggestionReason; score: number }[] = [];
+  const scored: {
+    input: IntakeField;
+    target: StarterTarget;
+    reason: StarterSuggestionReason;
+    score: number;
+  }[] = [];
   previous.fields.forEach((input) => {
     for (const target of targets) {
       if (!targetFits(input, target).ok) continue;
@@ -125,7 +130,11 @@ export function suggestStarterPairs(
       const exact = input.fmFieldName.trim() === target.fmFieldName.trim();
       const same = inputWords !== '' && inputWords === targetWords;
       // A field of the same kind is the weakest suggestion there is: it is offered, never assumed.
-      const reason: StarterSuggestionReason = exact ? 'exact-name' : same ? 'same-name' : 'same-kind';
+      const reason: StarterSuggestionReason = exact
+        ? 'exact-name'
+        : same
+          ? 'same-name'
+          : 'same-kind';
       const score = exact ? 300 : same ? 200 : 100;
       scored.push({ input, target, reason, score });
     }
@@ -272,9 +281,7 @@ export function prepareStarterSwitch(
   }
 
   // The steps come with the questions that are on them.
-  const pages = previous.pages?.filter((page) =>
-    fields.some((field) => field.pageId === page.id)
-  );
+  const pages = previous.pages?.filter((page) => fields.some((field) => field.pageId === page.id));
   const mergedPages = pages?.map((page) => {
     const jump = page.branch;
     if (!jump) return page;
@@ -290,7 +297,8 @@ export function prepareStarterSwitch(
 
   const lines: string[] = [];
   const list = (label: string, names: string[]) => {
-    if (names.length) lines.push(label + ' — ' + names.map((name) => JSON.stringify(name)).join(', '));
+    if (names.length)
+      lines.push(label + ' — ' + names.map((name) => JSON.stringify(name)).join(', '));
   };
   if (previous.title !== proposed.title) list('New title', [proposed.title]);
   list(
@@ -337,14 +345,18 @@ export function prepareStarterSwitch(
     lines.push('Record list turned off.');
   }
   if (previous.views?.detail) {
-    review.push('The record detail page is turned off. Set it up again and choose who may open it.');
+    review.push(
+      'The record detail page is turned off. Set it up again and choose who may open it.'
+    );
     lines.push('Record detail page turned off.');
   }
   if (previous.views?.customerEmailFieldId) {
     review.push(
       'Customer sign-in is turned off. Choose an email field of the form and turn customer access on again.'
     );
-    lines.push('Customer sign-in turned off. To set it up with your own fields, use Choose a Template.');
+    lines.push(
+      'Customer sign-in turned off. To set it up with your own fields, use Choose a Template.'
+    );
   }
   if (previous.staffDashboard) {
     review.push('The staff dashboard is turned off. Set it up again over your own fields.');

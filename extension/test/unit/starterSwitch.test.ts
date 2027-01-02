@@ -3,7 +3,8 @@ import {
   intakeDefinitionSchema,
   projectTrackerExample,
   supportTicketExample,
-  validateIntakeSubmission
+  validateIntakeSubmission,
+  type IntakeField
 } from '@fmweb/shared';
 import { expect, it } from 'vitest';
 import {
@@ -15,7 +16,7 @@ import {
 
 /** The FileMaker fields of a second layout: the same names, other identifiers. */
 function targetsFor(definition: {
-  fields: { fmFieldName: string; kind: string; options?: string[] }[];
+  fields: { fmFieldName: string; kind: IntakeField['kind']; options?: string[] }[];
 }) {
   return definition.fields.map((field, index) => ({
     id: `field-${index + 1}`,
@@ -153,7 +154,12 @@ it('pairs each question with a compatible field and keeps its own rules', () => 
       required: false,
       helpText: '',
       maxLength: 2000,
-      ...(target.kind === 'select' ? { options: definition.fields.find((field) => field.fmFieldName === target.fmFieldName)?.options } : {})
+      ...(target.kind === 'select'
+        ? {
+            options: definition.fields.find((field) => field.fmFieldName === target.fmFieldName)
+              ?.options
+          }
+        : {})
     }))
   } as typeof definition;
   const review = prepareStarterSwitch(definition, proposed, false, pairs);
@@ -171,12 +177,7 @@ it('pairs each question with a compatible field and keeps its own rules', () => 
     pages: [steps],
     fields: definition.fields.map((field) => ({ ...field, pageId: 'about' }))
   };
-  const withSteps = prepareStarterSwitch(
-    onSteps,
-    { ...proposed, pages: [steps] },
-    false,
-    pairs
-  );
+  const withSteps = prepareStarterSwitch(onSteps, { ...proposed, pages: [steps] }, false, pairs);
   const stepDraft = intakeDefinitionSchema.parse(withSteps.definition);
   expect(stepDraft.pages?.[0]?.title).toBe('About you');
   expect(stepDraft.fields.every((field) => field.pageId === 'about')).toBe(true);
@@ -211,12 +212,7 @@ it('keeps the steps, the choices and the validation over a second switch', () =>
     inputId: field.id,
     targetId: second[index]!.id
   }));
-  const again = prepareStarterSwitch(
-    switched,
-    { ...switched, fields: second },
-    false,
-    secondPairs
-  );
+  const again = prepareStarterSwitch(switched, { ...switched, fields: second }, false, secondPairs);
   const draft = intakeDefinitionSchema.parse(again.definition);
   const category = draft.fields.find((field) => field.fmFieldName === 'Category')!;
   expect(category.options).toEqual(['An order', 'My account', 'Something else']);
@@ -235,12 +231,9 @@ it('blocks a pairing the FileMaker field cannot hold', () => {
     ...definition,
     fields: [{ ...text, label: 'Notes', required: false, helpText: '', maxLength: 2000 }]
   } as typeof definition;
-  const review = prepareStarterSwitch(
-    definition,
-    proposed,
-    false,
-    [{ inputId: 'category', targetId: 'field-1' }]
-  );
+  const review = prepareStarterSwitch(definition, proposed, false, [
+    { inputId: 'category', targetId: 'field-1' }
+  ]);
   expect(review.blocked.join(' ')).toContain('value list');
   expect(review.blocked.join(' ')).toContain('Category');
 });
@@ -248,7 +241,7 @@ it('blocks a pairing the FileMaker field cannot hold', () => {
 it('turns the record pages, the access and the follow-ups of the sample off for review', () => {
   const { definition } = supportTicketExample();
   definition.views = {
-    list: { fields: ['name', 'email'], filter: [], access: 'public' },
+    list: { fields: ['name', 'email'], filter: [], access: 'public', pageSize: 20 },
     detail: { fields: ['name'], filter: [], access: 'public' },
     customerEmailFieldId: 'email'
   };

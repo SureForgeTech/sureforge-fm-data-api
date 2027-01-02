@@ -1304,8 +1304,7 @@ describe('Create FM Web App production controller', () => {
       expect(detail).not.toContain('Removed inputs');
       if (starter.id === 'event-registration')
         expect(detail).toContain('Paired fields — "Your name →  Full Name "');
-      if (starter.id === 'support-ticket')
-        expect(detail).not.toContain('Removed conditions');
+      if (starter.id === 'support-ticket') expect(detail).not.toContain('Removed conditions');
       expect(open).not.toHaveBeenCalled();
       expect(project.setActiveProfile).not.toHaveBeenCalled();
       expect(project.syncMetadata).not.toHaveBeenCalled();
