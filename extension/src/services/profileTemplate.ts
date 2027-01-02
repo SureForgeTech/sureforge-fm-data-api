@@ -204,6 +204,30 @@ export function parseConnectionProfileTemplate(
     template.database = validation.value;
   }
 
+  // The request path of the Data API. A template can lock this field, so a value that points
+  // somewhere else would send the credentials to a path the user cannot correct.
+  if (template.apiBasePath !== undefined) {
+    const validation = validateApiPath(template.apiBasePath);
+    if (!validation.ok) {
+      return {
+        sourcePath,
+        warning: `${sourcePath} has an invalid apiBasePath. Continue manually or fix the template.`
+      };
+    }
+    template.apiBasePath = validation.value;
+  }
+
+  if (template.apiVersionPath !== undefined) {
+    const validation = validateApiPath(template.apiVersionPath);
+    if (!validation.ok) {
+      return {
+        sourcePath,
+        warning: `${sourcePath} has an invalid apiVersionPath. Continue manually or fix the template.`
+      };
+    }
+    template.apiVersionPath = validation.value;
+  }
+
   const hasPrefillFields = Object.keys(template).some((field) => field !== 'locked');
   if (!hasPrefillFields) {
     return {
@@ -216,6 +240,26 @@ export function parseConnectionProfileTemplate(
     template,
     sourcePath
   };
+}
+
+/**
+ * A plain relative path, such as `/fmi/data` or `vLatest`. Anything else is refused: an
+ * address, a query string, a fragment or a parent segment would move the request away from the
+ * Data API path the server serves.
+ */
+function validateApiPath(value: string): { ok: boolean; value?: string } {
+  const trimmed = value.trim();
+  if (!trimmed) return { ok: false };
+  // Only the characters of a path: no scheme, no query, no fragment, no space.
+  if (!/^[A-Za-z0-9\-._~/]+$/.test(trimmed)) return { ok: false };
+  // `//host/path` is an address, not a path.
+  if (trimmed.startsWith('//')) return { ok: false };
+  const body = trimmed.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!body) return { ok: false };
+  for (const segment of body.split('/')) {
+    if (!segment || segment === '..') return { ok: false };
+  }
+  return { ok: true, value: trimmed };
 }
 
 function readOptionalString(

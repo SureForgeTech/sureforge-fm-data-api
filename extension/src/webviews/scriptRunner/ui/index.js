@@ -13,7 +13,11 @@ const state = {
   // The connection and the layout the record ID in the box belongs to. A record ID names one
   // record of one layout on one connection, so it is only ever sent with that connection and
   // that layout.
-  recordOwner: undefined
+  recordOwner: undefined,
+  // The layout each connection settles on, asked for when the list of that connection was
+  // requested. A connection that offers the layout the user had chosen keeps it, so a run does
+  // not go out against a layout the user did not choose.
+  requestedLayoutByProfile: new Map()
 };
 
 const PARAMETER_VALUE_TYPES = ['string', 'number', 'bool', 'json'];
@@ -90,16 +94,22 @@ window.addEventListener('message', (event) => {
 });
 
 profileSelect.addEventListener('change', () => {
+  // The layout the user had chosen. The new connection keeps it when it offers it.
+  const chosenLayout = layoutSelect.value;
   // A record of one connection is not a record of another, so the ID goes with the old one.
   forgetRecordId();
   // The layouts of the connection left behind do not apply to the new one, so the box is
   // emptied and filled again when the list of the new one arrives.
   clearLayouts();
-  requestLayouts(profileSelect.value);
+  requestLayouts(profileSelect.value, chosenLayout);
   requestScripts(profileSelect.value);
 });
 
 layoutSelect.addEventListener('change', () => {
+  // The layout the user picked is the one this connection settles on.
+  if (profileSelect.value) {
+    state.requestedLayoutByProfile.set(profileSelect.value, layoutSelect.value);
+  }
   // A record of one layout is not a record of another, so the ID goes with the old one.
   forgetRecordId();
 });
@@ -313,6 +323,10 @@ function requestLayouts(profileId, preferredLayout) {
     return;
   }
 
+  // The layout this connection is asked to settle on, so the list that arrives settles on it
+  // too and not on the first layout of the list.
+  state.requestedLayoutByProfile.set(profileId, preferredLayout);
+
   const cached = state.layoutsByProfile.get(profileId);
   if (cached) {
     renderLayouts(cached, preferredLayout);
@@ -384,7 +398,11 @@ function applyLayouts(payload) {
   state.layoutsByProfile.set(payload.profileId, payload.layouts);
 
   if (profileSelect.value === payload.profileId) {
-    renderLayouts(payload.layouts, state.defaults && state.defaults.layout);
+    // The layout the panel asked for: the one it names, or the one it asked this connection for.
+    const preferred =
+      (state.defaults && state.defaults.layout) ||
+      state.requestedLayoutByProfile.get(payload.profileId);
+    renderLayouts(payload.layouts, preferred);
     state.defaults = undefined;
   }
 }

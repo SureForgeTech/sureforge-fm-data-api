@@ -11,9 +11,21 @@ export class GenerationCancelledError extends Error {
 }
 
 export class GenerationSkippedError extends Error {
-  public constructor(path: string) {
-    super(`Skipped existing file: ${path}`);
+  public constructor(path: string, reason?: string) {
+    super(reason ? `Skipped existing file: ${path}. ${reason}` : `Skipped existing file: ${path}`);
   }
+}
+
+/** One file of a generated set, and the files of that set it needs. */
+export interface GeneratedFile {
+  path: string;
+  content: string;
+  /**
+   * Paths this file needs. A file whose requirement was skipped is skipped as well: writing it
+   * would leave a set of files that cannot work together (a client that imports names its types
+   * file does not define).
+   */
+  requires?: string[];
 }
 
 /** Only a header owned by this extension permits an unattended refresh. */
@@ -26,9 +38,13 @@ export function isGeneratedFile(text: string): boolean {
   );
 }
 
-/** Review all collisions before writing any file. A dismissed dialog means Cancel. */
+/**
+ * Review all collisions before writing any file. A dismissed dialog means Cancel.
+ * The returned list is every file that was not written: the ones the user kept, and the ones
+ * that needed one of those.
+ */
 export async function writeGeneratedFiles(
-  files: Array<{ path: string; content: string }>,
+  files: GeneratedFile[],
   workspaceRoot?: string,
   options: { confirmExisting?: boolean } = {}
 ): Promise<string[]> {
@@ -63,6 +79,14 @@ export async function writeGeneratedFiles(
     if (choice !== 'Overwrite' && choice !== 'Skip existing') throw new GenerationCancelledError();
   }
   const skipped = choice === 'Skip existing' ? conflicts : [];
+  // A file that needs a file that was skipped is skipped as well, so the set that is written
+  // always works together.
+  for (const file of files) {
+    if (skipped.includes(file.path)) continue;
+    if ((file.requires ?? []).some((required) => skipped.includes(required))) {
+      skipped.push(file.path);
+    }
+  }
   for (const file of files) {
     if (skipped.includes(file.path)) continue;
     await assertSafeOutputFolder(dirname(file.path), workspaceRoot);
