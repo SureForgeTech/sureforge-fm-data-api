@@ -1,5 +1,5 @@
 {
-  "base": "origin/main@6acd527706ed5ae9c055c03ebc006eb137c103b4",
+  "base": "origin/main@1b34efa446c5a611149dae5be97e0b756b38816c",
   "note": "The shipped-hash ledgers as the base branch shipped them. Every hash here must stay in the ledger under the same file: a release may add a hash to a file, never drop one or move one to another file. Regenerate with: node scripts/check-shipped-marked-hashes.mjs --base origin/main --write-baseline extension/test/fixtures/shipped-hash-baseline.json",
   "SHIPPED_MARKED_HASHES": {
     "lib/staff-workspaces.ts": [

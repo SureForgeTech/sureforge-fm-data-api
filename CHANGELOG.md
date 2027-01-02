@@ -41,6 +41,9 @@ PR title prefix matches the highest-tier label added:
 ### [SECURITY]
 
 - A workspace profile template can no longer set an API base path or an API version path that points the request path somewhere the user cannot correct: such a template is refused with a warning.
+- The staff sign-in code mail test waits for the message body at the stub relay instead of the DATA command count, so a slow machine can no longer make it read the code before the body arrives. No behaviour of the portal or the extension changes.
+
+- [SECURITY] The development and publish tool chains use a fixed glob matcher. `@vscode/vsce` and `typedoc` still ask for minimatch 10, so the repository keeps a narrow npm override in `package.json` and `tools/publish/package.json` that pins minimatch 11.0.33 until those two packages ship a release that accepts 11.
 
 ## 1.17.0 (2027-01-01)
 

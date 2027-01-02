@@ -7,6 +7,7 @@
 - **"Skip existing" no longer leaves a client that cannot compile.** When you answer **Skip existing** and the generated types file is one of the files that are kept, the client that imports it is left alone too, and the command says so, instead of writing a client that imports names the types file does not have.
 - **A profile template can no longer point the request path somewhere you cannot correct.** A workspace template that sets an API base path or an API version path that is not a plain relative path is refused with a warning, instead of locking a request path the wizard cannot show you.
 - **The 1.17.0 notes say that staff sign-in by code needs the ZIP deployment.** The code is sent by mail and **Publish Your Portal** sends no mail settings to the server, so the upgrade notes, the user guide and the publishing guide now say so.
+- [INTERNAL] The staff sign-in code mail test waits for the message body at the stub relay instead of the DATA command count, so a slow machine can no longer make it read the code before the body arrives. No behaviour of the portal or the extension changes.
 
 ## 1.17.0
 
